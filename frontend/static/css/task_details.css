@@ -471,3 +471,446 @@
         padding-left: 14px;
     }
 }
+
+/* Submission, review feedback and history -------------------------------- */
+
+.submission-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 9.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.submission-time .icon {
+    width: 12px;
+    height: 12px;
+}
+
+.submission-body {
+    padding: 0 21px 20px;
+}
+
+.submission-note {
+    margin: 0;
+    padding: 13px 15px;
+    color: var(--ink-soft);
+    background: var(--surface-soft);
+    border: 1px solid #ece8f6;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.7;
+    white-space: pre-line;
+}
+
+.submission-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 11px;
+    padding: 7px 11px;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border-radius: 8px;
+    font-size: 10.5px;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.submission-link:hover {
+    background: #e9e2ff;
+}
+
+.submission-link .icon {
+    width: 13px;
+    height: 13px;
+}
+
+.submission-url {
+    display: block;
+    margin-top: 7px;
+    color: var(--muted);
+    font-size: 9.5px;
+    word-break: break-all;
+}
+
+.submission-panel .empty-state {
+    margin: 0 21px 20px;
+}
+
+.review-feedback-body {
+    padding: 0 21px 20px;
+}
+
+.review-feedback-body p {
+    margin: 0;
+    padding: 13px 15px;
+    color: #7a4315;
+    background: #fff4e8;
+    border: 1px solid #ffd9b5;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.7;
+    white-space: pre-line;
+}
+
+.review-feedback-body > span {
+    display: block;
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 9.5px;
+    font-weight: 700;
+}
+
+.history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 0;
+    padding: 0 21px 18px;
+    list-style: none;
+}
+
+.history-item {
+    position: relative;
+    display: flex;
+    gap: 12px;
+    padding: 0 0 16px 0;
+}
+
+.history-item:last-child {
+    padding-bottom: 2px;
+}
+
+.history-item:not(:last-child)::before {
+    position: absolute;
+    top: 13px;
+    bottom: -1px;
+    left: 5px;
+    width: 1px;
+    background: #ece8f6;
+    content: "";
+}
+
+.history-dot {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    width: 11px;
+    height: 11px;
+    margin-top: 3px;
+    background: #cfc9e3;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px #e4e0f0;
+}
+
+.history-dot--created {
+    background: #9b8fd6;
+}
+
+.history-dot--status_changed {
+    background: #6aa4f5;
+}
+
+.history-dot--submitted {
+    background: #b08cf0;
+}
+
+.history-dot--approved {
+    background: #2fbf95;
+}
+
+.history-dot--changes_requested {
+    background: #f0a04b;
+}
+
+.history-item strong {
+    display: block;
+    color: var(--ink-soft);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+.history-meta {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 9.5px;
+    line-height: 1.5;
+}
+
+.history-item p {
+    margin: 6px 0 0;
+    padding: 8px 10px;
+    color: var(--ink-soft);
+    background: var(--surface-soft);
+    border-radius: 8px;
+    font-size: 10.5px;
+    line-height: 1.6;
+    white-space: pre-line;
+}
+
+.history-empty {
+    color: var(--muted);
+    font-size: 10.5px;
+}
+
+.due-relative {
+    color: var(--muted);
+    font-size: 9.5px;
+    font-weight: 700;
+}
+
+.review-summary {
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    color: var(--ink-soft);
+    background: var(--surface-soft);
+    border-radius: 9px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+/* Versioned submissions and attachments ---------------------------------- */
+
+.submission-block + .submission-block {
+    margin-top: 18px;
+}
+
+.submission-block h4 {
+    margin: 0 0 7px;
+    color: var(--ink-soft);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+}
+
+.submission-deliverables,
+.submission-notes {
+    margin: 0;
+    padding: 12px 14px;
+    color: var(--ink-soft);
+    background: var(--surface-soft);
+    border: 1px solid #ece8f6;
+    border-radius: 10px;
+    font-size: 11.5px;
+    line-height: 1.7;
+    white-space: pre-line;
+}
+
+.attachment-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.attachment-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--surface-soft);
+    border: 1px solid #ece8f6;
+    border-radius: 10px;
+    text-decoration: none;
+    transition: border-color 160ms ease, background 160ms ease;
+}
+
+.attachment-item:hover {
+    background: #faf8ff;
+    border-color: #d8cff1;
+}
+
+.attachment-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border-radius: 8px;
+}
+
+.attachment-icon .icon {
+    width: 15px;
+    height: 15px;
+}
+
+.attachment-info {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.attachment-info strong {
+    overflow: hidden;
+    color: var(--ink-soft);
+    font-size: 10.5px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.attachment-info span {
+    color: var(--muted);
+    font-size: 9px;
+}
+
+.attachment-download {
+    flex: none;
+    color: var(--primary);
+    font-size: 9.5px;
+    font-weight: 800;
+}
+
+.previous-submissions {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 0 21px 20px;
+}
+
+.previous-submission {
+    overflow: hidden;
+    background: var(--surface-soft);
+    border: 1px solid #ece8f6;
+    border-radius: 10px;
+}
+
+.previous-submission summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 13px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.previous-submission summary::-webkit-details-marker {
+    display: none;
+}
+
+.previous-submission summary strong {
+    display: block;
+    color: var(--ink-soft);
+    font-size: 10.5px;
+    font-weight: 800;
+}
+
+.previous-submission-toggle {
+    color: var(--primary);
+    font-size: 9.5px;
+    font-weight: 800;
+}
+
+.previous-submission[open] .previous-submission-toggle {
+    font-size: 0;
+}
+
+.previous-submission[open] .previous-submission-toggle::after {
+    content: "Hide";
+    font-size: 9.5px;
+}
+
+.previous-submission-body {
+    padding: 0 13px 13px;
+    border-top: 1px solid #ece8f6;
+}
+
+.previous-submission-body h5 {
+    margin: 13px 0 6px;
+    color: var(--ink-soft);
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
+.previous-submission-body p {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 10.5px;
+    line-height: 1.65;
+    white-space: pre-line;
+}
+
+.inline-review {
+    margin-top: 9px;
+    padding: 9px 10px;
+    background: #fff8ef;
+    border: 1px solid #ffe1bf;
+    border-radius: 8px;
+}
+
+.inline-review strong {
+    display: block;
+    color: #8a4b13;
+    font-size: 9.5px;
+    font-weight: 800;
+}
+
+.inline-review > span {
+    display: block;
+    margin-top: 2px;
+    color: #a06c3c;
+    font-size: 8.5px;
+}
+
+.inline-review p {
+    margin: 5px 0 0;
+    color: #7a4315;
+    font-size: 10px;
+}
+
+.review-history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 21px 20px;
+}
+
+.review-history-item {
+    padding: 11px 13px;
+    background: var(--surface-soft);
+    border: 1px solid #ece8f6;
+    border-radius: 9px;
+}
+
+.review-history-item strong {
+    display: block;
+    color: var(--ink-soft);
+    font-size: 10.5px;
+    font-weight: 800;
+}
+
+.review-history-item p {
+    margin: 7px 0 0;
+    color: var(--ink-soft);
+    font-size: 10.5px;
+    line-height: 1.6;
+    white-space: pre-line;
+}
+
+@media (max-width: 720px) {
+    .submission-body,
+    .review-feedback-body,
+    .history-list,
+    .previous-submissions,
+    .review-history-list {
+        padding-right: 16px;
+        padding-left: 16px;
+    }
+
+    .submission-panel .empty-state {
+        margin-right: 16px;
+        margin-left: 16px;
+    }
+}

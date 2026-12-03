@@ -1,5 +1,5 @@
 
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, ConfigDict
@@ -45,6 +45,14 @@ class TaskResponse(BaseModel):
     issue_type: str
     priority: str
     due_date: date | None = None
+
+    submission_text: str | None = None
+    submission_url: str | None = None
+    submitted_at: datetime | None = None
+
+    review_feedback: str | None = None
+    reviewed_at: datetime | None = None
+    reviewed_by: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

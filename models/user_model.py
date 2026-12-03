@@ -54,7 +54,8 @@ class User(Base):
     # Tasks assigned to this user
     assigned_tasks = relationship(
         "Task",
-        back_populates="assignee"
+        back_populates="assignee",
+        foreign_keys="Task.assigned_to"
     )
 
     # The manager of this user

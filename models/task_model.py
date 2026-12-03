@@ -1,15 +1,18 @@
 
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import (
     String,
     Integer,
     ForeignKey,
     Date,
+    DateTime,
+    Text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.db import Base
+from models.task_history_model import TaskHistory
 
 
 class Task(Base):
@@ -55,13 +58,85 @@ class Task(Base):
         ForeignKey("users.id"), nullable=True
     )
 
+    # Intern submission for manager review
+    submission_text: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    submission_url: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True
+    )
+
+    submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    # Manager review
+    review_feedback: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    reviewed_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True
+    )
+
     project = relationship(
         "Project", back_populates="tasks"
     )
 
     assignee = relationship(
-        "User", back_populates="assigned_tasks"
+        "User",
+        back_populates="assigned_tasks",
+        foreign_keys=[assigned_to]
     )
+
+    reviewer = relationship(
+        "User",
+        foreign_keys=[reviewed_by]
+    )
+
+    history = relationship(
+        "TaskHistory",
+        back_populates="task",
+        order_by="TaskHistory.created_at.desc()",
+        cascade="all, delete-orphan"
+    )
+
+    submissions = relationship(
+        "TaskSubmission",
+        back_populates="task",
+        order_by="TaskSubmission.id.desc()",
+        cascade="all, delete-orphan"
+    )
+
+    reviews = relationship(
+        "TaskReview",
+        back_populates="task",
+        order_by="TaskReview.id.desc()",
+        cascade="all, delete-orphan"
+    )
+
+    @property
+    def latest_submission(self):
+        if not self.submissions:
+            return None
+        return self.submissions[0]
+
+    @property
+    def latest_review(self):
+        if not self.reviews:
+            return None
+        return self.reviews[0]
 
     @property
     def assignee_name(self) -> str | None:

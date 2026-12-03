@@ -1,20 +1,41 @@
 
-from fastapi import APIRouter, Request, Depends, Form, HTTPException
-from core.jwt_helper import create_access_token, get_current_user_from_cookie
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlparse
+
+from fastapi import (
+    APIRouter,
+    Body,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+)
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
-from datetime import date, timedelta
 
+from core.csrf import get_csrf_token, require_csrf, validate_csrf
 from core.db import get_db
+from core.jwt_helper import create_access_token, get_current_user_from_cookie
 from core.security import verify_password
-from models.user_model import User
+from core.task_history import record_task_history
+from core.uploads import (
+    MAX_UPLOAD_BYTES,
+    delete_stored_file,
+    resolve_storage_path,
+    save_upload,
+)
 from models.project_model import Project
+from models.task_attachment_model import TaskAttachment
+from models.task_history_model import TaskHistory
 from models.task_model import Task
-
+from models.task_review_model import TaskReview
+from models.task_submission_model import TaskSubmission
+from models.user_model import User
 from schemas.projects_pydantic import ProjectCreate
-
-from fastapi.responses import RedirectResponse
+from schemas.tasks_pydantic import TaskCreate
 
 router = APIRouter(tags=["Frontend"])
 
@@ -26,7 +47,7 @@ def login_page(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="login.html",
-        context={}
+        context={"csrf_token": get_csrf_token(request)}
     )
 
 
@@ -35,16 +56,20 @@ def signup_page(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="signup.html",
-        context={}
+        context={"csrf_token": get_csrf_token(request)}
     )
 
 
 @router.post("/web/login")
 def web_login(
+    request: Request,
     email: str = Form(...),
     password: str = Form(...),
+    csrf_token: str = Form(...),
     db: Session = Depends(get_db)
 ):
+    validate_csrf(request, csrf_token)
+
     user = db.query(User).filter(User.email == email).first()
 
     if user is None or not verify_password(password, user.password):
@@ -78,19 +103,167 @@ def web_login(
 @router.get("/intern/dashboard")
 def intern_dashboard(
     request: Request,
+    db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_from_cookie)
 ):
-    # Check whether the logged-in user is an intern
     if current_user.role != "intern":
         raise HTTPException(
             status_code=403,
             detail="Access denied. Interns only."
         )
 
+    tasks = db.query(Task).filter(
+        Task.assigned_to == current_user.id
+    ).order_by(Task.id.desc()).all()
+
+    status_counts = {
+        "pending": 0,
+        "in_progress": 0,
+        "in_review": 0,
+        "completed": 0,
+    }
+
+    tasks_by_status = {
+        "pending": [],
+        "in_progress": [],
+        "in_review": [],
+        "completed": [],
+    }
+
+    priority_counts = {
+        "highest": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "lowest": 0,
+    }
+
+    for task in tasks:
+        status_key = task.status if task.status in status_counts else "pending"
+        status_counts[status_key] += 1
+        tasks_by_status[status_key].append(task)
+
+        priority_key = task.priority if task.priority in priority_counts else "medium"
+        priority_counts[priority_key] += 1
+
+    today = date.today()
+    upcoming_limit = today + timedelta(days=7)
+
+    todays_tasks = sorted(
+        [
+            task for task in tasks
+            if task.due_date == today and task.status != "completed"
+        ],
+        key=lambda task: task.id
+    )
+
+    upcoming_tasks = sorted(
+        [
+            task for task in tasks
+            if task.due_date
+            and today < task.due_date <= upcoming_limit
+            and task.status != "completed"
+        ],
+        key=lambda task: (task.due_date, task.id)
+    )
+
+    overdue_tasks = sorted(
+        [
+            task for task in tasks
+            if task.due_date
+            and task.due_date < today
+            and task.status != "completed"
+        ],
+        key=lambda task: (task.due_date, task.id)
+    )
+
+    total_tasks = len(tasks)
+    completion_pct = (
+        round(status_counts["completed"] / total_tasks * 100)
+        if total_tasks else 0
+    )
+    in_progress_pct = (
+        round(status_counts["in_progress"] / total_tasks * 100)
+        if total_tasks else 0
+    )
+
+    project_cards = []
+    projects_by_id = {}
+
+    for task in tasks:
+        if task.project is not None:
+            projects_by_id[task.project.id] = task.project
+
+    for project in sorted(
+        projects_by_id.values(),
+        key=lambda project: project.name.lower()
+    ):
+        project_tasks = [
+            task for task in tasks if task.project_id == project.id
+        ]
+        completed_tasks = sum(
+            1 for task in project_tasks if task.status == "completed"
+        )
+        project_progress = (
+            round(completed_tasks / len(project_tasks) * 100)
+            if project_tasks else 0
+        )
+
+        project_cards.append({
+            "project": project,
+            "total_tasks": len(project_tasks),
+            "completed_tasks": completed_tasks,
+            "progress": project_progress,
+        })
+
+    week_start = today - timedelta(days=today.weekday())
+    week_days = []
+
+    for offset in range(7):
+        day = week_start + timedelta(days=offset)
+        day_tasks = [task for task in tasks if task.due_date == day]
+        week_days.append({
+            "label": day.strftime("%a"),
+            "date": day.strftime("%d"),
+            "total": len(day_tasks),
+            "completed": sum(
+                1 for task in day_tasks if task.status == "completed"
+            ),
+            "is_today": day == today,
+        })
+
+    max_week_total = max([day["total"] for day in week_days] + [1])
+
+    for day in week_days:
+        day["height"] = max(
+            round(day["total"] / max_week_total * 100), 4
+        )
+        day["completed_height"] = round(
+            day["completed"] / max_week_total * 100
+        )
+
     return templates.TemplateResponse(
         request=request,
         name="intern_dashboard.html",
-        context={"user": current_user}
+        context={
+            "user": current_user,
+            "manager": current_user.manager,
+            "tasks": tasks,
+            "status_counts": status_counts,
+            "tasks_by_status": tasks_by_status,
+            "priority_counts": priority_counts,
+            "todays_tasks": todays_tasks,
+            "upcoming_tasks": upcoming_tasks,
+            "overdue_tasks": overdue_tasks,
+            "total_tasks": total_tasks,
+            "completion_pct": completion_pct,
+            "in_progress_pct": in_progress_pct,
+            "project_cards": project_cards,
+            "total_projects": len(project_cards),
+            "week_days": week_days,
+            "today": today,
+            "csrf_token": get_csrf_token(request),
+        }
     )
 
 @router.get("/manager/projects")
@@ -111,12 +284,57 @@ def manager_projects(
         Project.owner_id == current_user.id
     ).order_by(Project.id.desc()).all()
 
+    project_cards = []
+    assigned_intern_ids = set()
+
+    for project in projects:
+        tasks = sorted(project.tasks, key=lambda task: task.id)
+
+        assigned_interns = {}
+        for task in tasks:
+            if task.assignee is not None:
+                assigned_interns[task.assignee.id] = task.assignee
+                assigned_intern_ids.add(task.assignee.id)
+
+        interns = sorted(
+            assigned_interns.values(),
+            key=lambda intern: intern.username.lower()
+        )
+
+        total_tasks = len(tasks)
+        completed_tasks = sum(
+            1 for task in tasks if task.status == "completed"
+        )
+        progress = (
+            round(completed_tasks / total_tasks * 100)
+            if total_tasks else 0
+        )
+
+        project_cards.append({
+            "project": project,
+            "interns": interns,
+            "total_tasks": total_tasks,
+            "completed_tasks": completed_tasks,
+            "progress": progress,
+        })
+
     return templates.TemplateResponse(
         request=request,
         name="projects.html",
         context={
             "user": current_user,
-            "projects": projects
+            "projects": projects,
+            "project_cards": project_cards,
+            "total_projects": len(projects),
+            "active_projects": sum(
+                1 for project in projects if not project.is_completed
+            ),
+            "completed_projects": sum(
+                1 for project in projects if project.is_completed
+            ),
+            "assigned_interns": len(assigned_intern_ids),
+            "today": date.today(),
+            "csrf_token": get_csrf_token(request),
         }
     )
 
@@ -149,17 +367,22 @@ def project_details(
         name="project_details.html",
         context={
             "user": current_user,
-            "project": project
+            "project": project,
+            "csrf_token": get_csrf_token(request),
         }
     )
 
 @router.post("/web/projects/create")
 def create_project_web(
+    request: Request,
     name: str = Form(...),
     description: str = Form(""),
+    csrf_token: str = Form(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_from_cookie)
 ):
+    validate_csrf(request, csrf_token)
+
     if current_user.role != "manager":
         raise HTTPException(
             status_code=403,
@@ -218,12 +441,14 @@ def manager_dashboard_v2(
     status_counts = {
         "pending": 0,
         "in_progress": 0,
+        "in_review": 0,
         "completed": 0,
     }
 
     tasks_by_status = {
         "pending": [],
         "in_progress": [],
+        "in_review": [],
         "completed": [],
     }
 
@@ -342,12 +567,558 @@ def manager_dashboard_v2(
             "in_progress_pct": in_progress_pct,
             "week_days": week_days,
             "today": today,
+            "csrf_token": get_csrf_token(request),
         }
     )
 
 
+@router.get("/manager/tasks/{task_id}")
+def manager_task_details(
+    task_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_from_cookie)
+):
+    if current_user.role != "manager":
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. Managers only."
+        )
+
+    task = db.query(Task).join(
+        Project, Task.project_id == Project.id
+    ).filter(
+        Task.id == task_id,
+        Project.owner_id == current_user.id
+    ).first()
+
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found."
+        )
+
+    history = db.query(TaskHistory).filter(
+        TaskHistory.task_id == task.id
+    ).order_by(
+        TaskHistory.created_at.desc(),
+        TaskHistory.id.desc()
+    ).all()
+
+    return templates.TemplateResponse(
+        request=request,
+        name="task_details.html",
+        context={
+            "user": current_user,
+            "task": task,
+            "project": task.project,
+            "assignee": task.assignee,
+            "created_by": task.project.owner if task.project else None,
+            "history": history,
+            "latest_submission": task.latest_submission,
+            "previous_submissions": task.submissions[1:],
+            "reviews": task.reviews,
+            "today": date.today(),
+            "csrf_token": get_csrf_token(request),
+        }
+    )
+
+
+@router.post("/web/projects/{project_id}/tasks", status_code=201)
+def create_task_web(
+    project_id: int,
+    task_data: TaskCreate,
+    csrf: None = Depends(require_csrf),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_from_cookie)
+):
+    if current_user.role != "manager":
+        raise HTTPException(
+            status_code=403,
+            detail="Only managers can create tasks."
+        )
+
+    project = db.query(Project).filter(
+        Project.id == project_id,
+        Project.owner_id == current_user.id
+    ).first()
+
+    if project is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found."
+        )
+
+    assignee = None
+
+    if task_data.assigned_to is not None:
+        assignee = db.query(User).filter(
+            User.id == task_data.assigned_to
+        ).first()
+
+        if assignee is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Assigned user not found."
+            )
+
+        if assignee.role != "intern":
+            raise HTTPException(
+                status_code=400,
+                detail="Tasks can only be assigned to interns."
+            )
+
+        if assignee.manager_id != current_user.id:
+            raise HTTPException(
+                status_code=403,
+                detail="You can assign tasks only to your own interns."
+            )
+
+    new_task = Task(
+        title=task_data.title,
+        description=task_data.description,
+        project_id=project.id,
+        assigned_to=assignee.id if assignee else None,
+        issue_type=task_data.issue_type,
+        priority=task_data.priority,
+        due_date=task_data.due_date,
+    )
+
+    try:
+        db.add(new_task)
+        db.flush()
+
+        new_task.issue_key = f"TF-{new_task.id}"
+
+        record_task_history(
+            db=db,
+            task=new_task,
+            user=current_user,
+            action="created",
+            from_status=None,
+            to_status="pending",
+            note=f"Task assigned to {assignee.username}." if assignee else None,
+        )
+
+        db.commit()
+        db.refresh(new_task)
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "id": new_task.id,
+        "issue_key": new_task.issue_key,
+        "title": new_task.title,
+        "message": "Task created successfully.",
+    }
+
+
+@router.post("/web/tasks/{task_id}/status")
+def update_intern_task_status_web(
+    task_id: int,
+    status_value: str = Body(..., embed=True, alias="status"),
+    csrf: None = Depends(require_csrf),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_from_cookie)
+):
+    if current_user.role != "intern":
+        raise HTTPException(
+            status_code=403,
+            detail="Only interns can update their own task status."
+        )
+
+    allowed_statuses = {"pending", "in_progress"}
+
+    if status_value not in allowed_statuses:
+        raise HTTPException(
+            status_code=400,
+            detail="Interns can move tasks to pending or in_progress. Submit for review to move a task to in_review."
+        )
+
+    task = db.query(Task).filter(
+        Task.id == task_id,
+        Task.assigned_to == current_user.id
+    ).first()
+
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found or not assigned to you."
+        )
+
+    previous_status = task.status
+    task.status = status_value
+
+    record_task_history(
+        db=db,
+        task=task,
+        user=current_user,
+        action="status_changed",
+        from_status=previous_status,
+        to_status=status_value,
+    )
+
+    db.commit()
+    db.refresh(task)
+
+    return {
+        "message": "Task status updated successfully.",
+        "task_id": task.id,
+        "status": task.status,
+    }
+
+
+@router.post("/web/tasks/{task_id}/submit")
+async def submit_task_web(
+    task_id: int,
+    work_summary: str = Form(...),
+    deliverables: str = Form(...),
+    github_url: str = Form(""),
+    additional_notes: str = Form(""),
+    supporting_document: UploadFile | None = File(None),
+    csrf: None = Depends(require_csrf),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_from_cookie)
+):
+    if current_user.role != "intern":
+        raise HTTPException(
+            status_code=403,
+            detail="Only interns can submit their own work."
+        )
+
+    work_summary = (work_summary or "").strip()
+    deliverables = (deliverables or "").strip()
+    github_url = (github_url or "").strip() or None
+    additional_notes = (additional_notes or "").strip() or None
+
+    if not work_summary:
+        raise HTTPException(
+            status_code=400,
+            detail="Add a work summary before submitting for review."
+        )
+
+    if len(work_summary) > 5000:
+        raise HTTPException(
+            status_code=400,
+            detail="Work summary must be 5000 characters or fewer."
+        )
+
+    if not deliverables:
+        raise HTTPException(
+            status_code=400,
+            detail="List the completed deliverables before submitting for review."
+        )
+
+    if len(deliverables) > 5000:
+        raise HTTPException(
+            status_code=400,
+            detail="Deliverables must be 5000 characters or fewer."
+        )
+
+    if additional_notes and len(additional_notes) > 2000:
+        raise HTTPException(
+            status_code=400,
+            detail="Additional notes must be 2000 characters or fewer."
+        )
+
+    if github_url:
+        if len(github_url) > 500:
+            raise HTTPException(
+                status_code=400,
+                detail="Repository link must be 500 characters or fewer."
+            )
+
+        parsed_url = urlparse(github_url)
+
+        if (
+            parsed_url.scheme not in {"http", "https"}
+            or not parsed_url.netloc
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="Repository link must be a valid http:// or https:// URL."
+            )
+
+    task = db.query(Task).filter(
+        Task.id == task_id,
+        Task.assigned_to == current_user.id
+    ).first()
+
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found or not assigned to you."
+        )
+
+    if task.status != "in_progress":
+        raise HTTPException(
+            status_code=400,
+            detail="Start the task before submitting it for review."
+        )
+
+    file_data = None
+    file_name = None
+
+    if supporting_document is not None and supporting_document.filename:
+        file_name = supporting_document.filename
+        file_data = await supporting_document.read(MAX_UPLOAD_BYTES + 1)
+
+    submitted_at = datetime.now(timezone.utc)
+
+    submission = TaskSubmission(
+        task_id=task.id,
+        intern_id=current_user.id,
+        work_summary=work_summary,
+        deliverables=deliverables,
+        github_url=github_url,
+        additional_notes=additional_notes,
+        submitted_at=submitted_at,
+    )
+
+    saved_attachment_path = None
+
+    try:
+        db.add(submission)
+        db.flush()
+
+        if file_data is not None:
+            try:
+                attachment_data = save_upload(
+                    task_id=task.id,
+                    filename=file_name,
+                    data=file_data,
+                )
+            except ValueError as exc:
+                db.rollback()
+                raise HTTPException(
+                    status_code=400,
+                    detail=str(exc),
+                )
+
+            saved_attachment_path = attachment_data["storage_path"]
+
+            db.add(
+                TaskAttachment(
+                    submission_id=submission.id,
+                    uploaded_by=current_user.id,
+                    **attachment_data,
+                )
+            )
+
+        previous_status = task.status
+        task.submission_text = work_summary
+        task.submission_url = github_url
+        task.submitted_at = submitted_at
+        task.review_feedback = None
+        task.reviewed_at = None
+        task.reviewed_by = None
+        task.status = "in_review"
+
+        record_task_history(
+            db=db,
+            task=task,
+            user=current_user,
+            action="submitted",
+            from_status=previous_status,
+            to_status="in_review",
+            note=work_summary,
+            submission=submission,
+        )
+
+        db.commit()
+        db.refresh(submission)
+        db.refresh(task)
+    except HTTPException:
+        raise
+    except Exception:
+        db.rollback()
+
+        if saved_attachment_path:
+            delete_stored_file(saved_attachment_path)
+
+        raise
+
+    return {
+        "message": "Work submitted for manager review.",
+        "task_id": task.id,
+        "submission_id": submission.id,
+        "status": task.status,
+        "submitted_at": task.submitted_at.isoformat(),
+        "attachment_count": len(submission.attachments),
+    }
+
+
+@router.post("/web/manager/tasks/{task_id}/review")
+def review_task_web(
+    task_id: int,
+    payload: dict = Body(...),
+    csrf: None = Depends(require_csrf),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_from_cookie)
+):
+    if current_user.role != "manager":
+        raise HTTPException(
+            status_code=403,
+            detail="Only managers can review tasks."
+        )
+
+    action = (payload.get("action") or "").strip()
+    feedback = (payload.get("feedback") or "").strip() or None
+
+    if action not in {"approve", "request_changes"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Review action must be approve or request_changes."
+        )
+
+    if action == "request_changes" and not feedback:
+        raise HTTPException(
+            status_code=400,
+            detail="Add feedback explaining what the intern should change."
+        )
+
+    if feedback and len(feedback) > 4000:
+        raise HTTPException(
+            status_code=400,
+            detail="Review feedback must be 4000 characters or fewer."
+        )
+
+    task = db.query(Task).join(
+        Project, Task.project_id == Project.id
+    ).filter(
+        Task.id == task_id,
+        Project.owner_id == current_user.id
+    ).first()
+
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found."
+        )
+
+    if task.status != "in_review":
+        raise HTTPException(
+            status_code=400,
+            detail="Only tasks that are in review can be approved or sent back."
+        )
+
+    latest_submission = db.query(TaskSubmission).filter(
+        TaskSubmission.task_id == task.id
+    ).order_by(TaskSubmission.id.desc()).first()
+
+    previous_status = task.status
+    task.status = "completed" if action == "approve" else "in_progress"
+    task.review_feedback = feedback
+    task.reviewed_at = datetime.now(timezone.utc)
+    task.reviewed_by = current_user.id
+
+    review = TaskReview(
+        task_id=task.id,
+        submission_id=latest_submission.id if latest_submission else None,
+        reviewer_id=current_user.id,
+        action=action,
+        feedback=feedback,
+        created_at=task.reviewed_at,
+    )
+    db.add(review)
+
+    record_task_history(
+        db=db,
+        task=task,
+        user=current_user,
+        action="approved" if action == "approve" else "changes_requested",
+        from_status=previous_status,
+        to_status=task.status,
+        note=feedback,
+        submission=latest_submission,
+    )
+
+    db.commit()
+    db.refresh(task)
+
+    return {
+        "message": (
+            "Task approved successfully."
+            if action == "approve"
+            else "Task sent back to the intern."
+        ),
+        "task_id": task.id,
+        "status": task.status,
+        "review_feedback": task.review_feedback,
+    }
+
+
+@router.get("/web/tasks/{task_id}/attachments/{attachment_id}")
+def download_task_attachment(
+    task_id: int,
+    attachment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_from_cookie)
+):
+    attachment = db.query(TaskAttachment).join(
+        TaskSubmission, TaskAttachment.submission_id == TaskSubmission.id
+    ).filter(
+        TaskAttachment.id == attachment_id,
+        TaskSubmission.task_id == task_id,
+    ).first()
+
+    if attachment is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Attachment not found."
+        )
+
+    task = attachment.submission.task
+
+    is_assigned_intern = (
+        current_user.role == "intern"
+        and task.assigned_to == current_user.id
+    )
+    is_owning_manager = (
+        current_user.role == "manager"
+        and task.project is not None
+        and task.project.owner_id == current_user.id
+    )
+
+    if not (is_assigned_intern or is_owning_manager):
+        raise HTTPException(
+            status_code=403,
+            detail="You do not have access to this attachment."
+        )
+
+    try:
+        stored_path = resolve_storage_path(attachment.storage_path)
+    except ValueError:
+        raise HTTPException(
+            status_code=404,
+            detail="Attachment file not found."
+        )
+
+    if not stored_path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Attachment file not found."
+        )
+
+    return FileResponse(
+        path=stored_path,
+        media_type=attachment.content_type or "application/octet-stream",
+        filename=attachment.original_filename,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
 @router.post("/logout")
-def logout():
+def logout(
+    request: Request,
+    csrf_token: str = Form(...)
+):
+    validate_csrf(request, csrf_token)
+
     response = RedirectResponse(
         url="/login",
         status_code=303

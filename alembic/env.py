@@ -5,7 +5,15 @@ from sqlalchemy import create_engine, pool
 from alembic import context
 
 from core.db import Base, DATABASE_URL
-from models import user_model, project_model, task_model
+from models import (
+    user_model,
+    project_model,
+    task_model,
+    task_history_model,
+    task_submission_model,
+    task_attachment_model,
+    task_review_model,
+)
 
 # Alembic configuration
 config = context.config

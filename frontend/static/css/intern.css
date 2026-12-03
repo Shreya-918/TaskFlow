@@ -290,6 +290,95 @@
     height: 12px;
 }
 
+/* Changes requested feedback on intern task cards */
+.task-feedback-note {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 10px;
+    padding: 9px 10px;
+    color: #9a4b12;
+    background: #fff4e8;
+    border: 1px solid #ffd9b5;
+    border-radius: 9px;
+}
+
+.task-feedback-note .icon {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-top: 2px;
+}
+
+.task-feedback-note strong {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 800;
+}
+
+.task-feedback-note p {
+    margin: 3px 0 0;
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: #7a4315;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Submit work modal */
+.submit-task-name {
+    margin: 0 0 14px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text, #1d1b2e);
+}
+
+#submitTaskForm .field {
+    margin-bottom: 14px;
+}
+
+#submitTaskModal .modal-card {
+    max-width: 640px;
+}
+
+.field-step {
+    display: inline-block;
+    margin-right: 3px;
+    color: var(--primary);
+    font-weight: 800;
+}
+
+#submitTaskForm input[type="file"] {
+    padding: 10px 12px;
+    color: var(--muted);
+    background: var(--surface-soft);
+    border: 1px dashed #d8d0eb;
+    border-radius: 9px;
+    font-size: 10.5px;
+    cursor: pointer;
+}
+
+#submitTaskForm input[type="file"]::file-selector-button {
+    margin-right: 10px;
+    padding: 6px 10px;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border: 0;
+    border-radius: 7px;
+    font-size: 9.5px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+#submitTaskForm textarea {
+    min-height: 86px;
+}
+
+#submissionDeliverables {
+    min-height: 112px;
+}
+
 @media (max-width: 720px) {
     .intern-manager-strip {
         margin-right: 10px;

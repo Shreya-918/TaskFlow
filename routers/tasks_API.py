@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status,Body ,BackgroundTa
 from sqlalchemy.orm import Session
 
 from core.jwt_helper import get_current_user, get_db,manager_required
+from core.task_history import record_task_history
 from models.user_model import User
 from models.project_model import Project
 from models.task_model import Task
@@ -82,6 +83,19 @@ def create_task(
         db.flush()
 
         new_task.issue_key = f"TF-{new_task.id}"
+
+        record_task_history(
+            db=db,
+            task=new_task,
+            user=current_user,
+            action="created",
+            from_status=None,
+            to_status="pending",
+            note=(
+                f"Task assigned to {assignee.username}."
+                if assignee else None
+            ),
+        )
 
         db.commit()
         db.refresh(new_task)
@@ -405,12 +419,12 @@ def update_my_task_status(
         )
 
     # 2. Interns can move work forward, but only managers can approve it.
-    allowed_statuses = {"pending", "in_progress", "in_review"}
+    allowed_statuses = {"pending", "in_progress"}
 
     if status_value not in allowed_statuses:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Status must be pending, in_progress, or in_review"
+            detail="Status must be pending or in_progress. Submit for review to move a task to in_review"
         )
 
     # 3. Find a task assigned to the logged-in intern
@@ -427,7 +441,18 @@ def update_my_task_status(
         )
 
     # 4. Update only the status
+    previous_status = task.status
     task.status = status_value
+
+    record_task_history(
+        db=db,
+        task=task,
+        user=current_user,
+        action="status_changed",
+        from_status=previous_status,
+        to_status=status_value,
+    )
+
     db.commit()
     db.refresh(task)
 

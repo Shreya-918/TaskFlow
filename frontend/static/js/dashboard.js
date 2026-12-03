@@ -11,8 +11,13 @@
     const searchInput = document.getElementById("taskSearch");
     const toast = document.getElementById("toast");
     const toastText = document.getElementById("toastText");
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
 
     let toastTimer = null;
+
+    function getCsrfToken() {
+        return csrfMeta ? csrfMeta.getAttribute("content") || "" : "";
+    }
 
     /* ----------------------------------------------------------------------
        Toast
@@ -347,7 +352,8 @@
                     {
                         method: "POST",
                         headers: {
-                            "Content-Type": "application/json"
+                            "Content-Type": "application/json",
+                            "X-CSRF-Token": getCsrfToken()
                         },
                         body: JSON.stringify(payload),
                         credentials: "same-origin"
@@ -387,10 +393,23 @@
        Manager review actions
        ---------------------------------------------------------------------- */
 
-    document.addEventListener("click", async function (event) {
+    const reviewModal = document.getElementById("reviewModal");
+    const reviewForm = document.getElementById("reviewForm");
+    const reviewTaskId = document.getElementById("reviewTaskId");
+    const reviewAction = document.getElementById("reviewAction");
+    const reviewSummary = document.getElementById("reviewSummary");
+    const reviewFeedback = document.getElementById("reviewFeedback");
+    const reviewFeedbackLabel = document.getElementById("reviewFeedbackLabel");
+    const reviewFeedbackHint = document.getElementById("reviewFeedbackHint");
+    const reviewFormError = document.getElementById("reviewFormError");
+    const reviewSubmitBtn = document.getElementById("reviewSubmitBtn");
+    const reviewModalTitle = document.getElementById("reviewModalTitle");
+    const reviewModalEyebrow = document.getElementById("reviewModalEyebrow");
+
+    document.addEventListener("click", function (event) {
         const button = event.target.closest("[data-review-task]");
 
-        if (!button) {
+        if (!button || !reviewModal) {
             return;
         }
 
@@ -405,62 +424,129 @@
         }
 
         const card = button.closest(".task-card, .review-item");
-        const buttons = card
-            ? card.querySelectorAll("[data-review-task]")
-            : [button];
+        const titleNode = card
+            ? card.querySelector(".review-item__title, h5")
+            : document.querySelector(".task-detail-heading h1");
+        const keyNode = card
+            ? card.querySelector(".issue-key")
+            : document.querySelector(".task-detail-heading .eyebrow");
+        const taskTitle = card && card.dataset.title
+            ? card.dataset.title
+            : (titleNode ? titleNode.textContent.trim() : "this task");
+        const taskKey = card && card.dataset.key
+            ? card.dataset.key
+            : (keyNode ? keyNode.textContent.trim() : "");
 
-        const originalContent = button.innerHTML;
+        reviewTaskId.value = taskId;
+        reviewAction.value = action;
+        reviewFeedback.value = "";
+        reviewFormError.hidden = true;
 
-        buttons.forEach(function (item) {
-            item.disabled = true;
-        });
-        button.textContent = "Saving...";
+        reviewSummary.textContent =
+            (taskKey ? taskKey + " · " : "") + taskTitle;
 
-        try {
-            const response = await fetch(
-                "/web/manager/tasks/" + encodeURIComponent(taskId) + "/review",
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({ action: action }),
-                    credentials: "same-origin"
-                }
-            );
+        if (action === "approve") {
+            reviewModalEyebrow.textContent = "Approve work";
+            reviewModalTitle.textContent = "Approve & complete";
+            reviewFeedbackLabel.textContent = "Review note (optional)";
+            reviewFeedbackHint.textContent =
+                "Optionally leave a note for the intern.";
+            reviewFeedback.placeholder =
+                "Great work — approved. Add an optional note...";
+            reviewSubmitBtn.textContent = "Approve task";
+        } else {
+            reviewModalEyebrow.textContent = "Request changes";
+            reviewModalTitle.textContent = "Send back for changes";
+            reviewFeedbackLabel.textContent = "What needs to change?";
+            reviewFeedbackHint.textContent =
+                "Required — the intern will see this feedback.";
+            reviewFeedback.placeholder =
+                "Explain what needs to be corrected before resubmission...";
+            reviewSubmitBtn.textContent = "Send back";
+        }
 
-            let data = null;
+        openModal("reviewModal");
+        window.setTimeout(function () {
+            reviewFeedback.focus();
+        }, 140);
+    });
+
+    if (reviewForm) {
+        reviewForm.addEventListener("submit", async function (event) {
+            event.preventDefault();
+
+            const taskId = reviewTaskId.value;
+            const action = reviewAction.value;
+            const feedback = reviewFeedback.value.trim();
+
+            reviewFormError.hidden = true;
+
+            if (!taskId || !action) {
+                return;
+            }
+
+            if (action === "request_changes" && !feedback) {
+                reviewFormError.textContent =
+                    "Add feedback explaining what the intern should change.";
+                reviewFormError.hidden = false;
+                reviewFeedback.focus();
+                return;
+            }
+
+            const originalLabel = reviewSubmitBtn.textContent;
+
+            reviewSubmitBtn.disabled = true;
+            reviewSubmitBtn.textContent = "Saving...";
 
             try {
-                data = await response.json();
-            } catch (error) {
-                data = null;
-            }
-
-            if (!response.ok) {
-                throw new Error(
-                    parseError(data, "Could not update this task. Please try again.")
+                const response = await fetch(
+                    "/web/manager/tasks/" + encodeURIComponent(taskId) + "/review",
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "X-CSRF-Token": getCsrfToken()
+                        },
+                        body: JSON.stringify({
+                            action: action,
+                            feedback: feedback || null
+                        }),
+                        credentials: "same-origin"
+                    }
                 );
+
+                let data = null;
+
+                try {
+                    data = await response.json();
+                } catch (error) {
+                    data = null;
+                }
+
+                if (!response.ok) {
+                    throw new Error(
+                        parseError(data, "Could not update this task. Please try again.")
+                    );
+                }
+
+                sessionStorage.setItem(
+                    "taskflowFlash",
+                    action === "approve"
+                        ? "Task approved and marked complete."
+                        : "Task sent back to the intern for changes."
+                );
+                sessionStorage.setItem("taskflowScroll", String(window.scrollY));
+
+                window.location.reload();
+            } catch (error) {
+                reviewFormError.textContent =
+                    error.message || "Could not update this task.";
+                reviewFormError.hidden = false;
+                reviewSubmitBtn.disabled = false;
+                reviewSubmitBtn.textContent = originalLabel;
             }
-
-            sessionStorage.setItem(
-                "taskflowFlash",
-                action === "approve"
-                    ? "Task approved and marked complete."
-                    : "Task sent back to the intern for changes."
-            );
-            sessionStorage.setItem("taskflowScroll", String(window.scrollY));
-
-            window.location.reload();
-        } catch (error) {
-            button.innerHTML = originalContent;
-            buttons.forEach(function (item) {
-                item.disabled = false;
-            });
-
-            showToast(error.message || "Could not update this task.");
-        }
-    });
+        });
+    }
 
     const flashMessage = sessionStorage.getItem("taskflowFlash");
     const scrollPosition = sessionStorage.getItem("taskflowScroll");
@@ -500,4 +586,7 @@
     // Shared toast helper for page-specific scripts.
     window.TaskFlow = window.TaskFlow || {};
     window.TaskFlow.showToast = showToast;
+    window.TaskFlow.openModal = openModal;
+    window.TaskFlow.closeModal = closeModal;
+    window.TaskFlow.csrfToken = getCsrfToken;
 })();

@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
 
     <title>TaskFlow | Projects</title>
 
@@ -166,6 +167,7 @@
                     <span>Manager</span>
                 </div>
                 <form action="/logout" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <button type="submit" class="icon-btn" title="Log out" aria-label="Log out">
                         {{ icon('logout') }}
                     </button>
@@ -402,6 +404,7 @@
             </div>
 
             <form class="modal-body" action="/web/projects/create" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <div class="field">
                     <label for="projectName">Project name</label>
                     <input type="text" id="projectName" name="name"

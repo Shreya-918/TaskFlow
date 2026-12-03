@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
 
     <title>TaskFlow | My Dashboard</title>
 
@@ -75,6 +76,16 @@
                 </span>
             </div>
 
+            {% if task.status == 'in_progress' and task.review_feedback %}
+                <div class="task-feedback-note">
+                    {{ icon('message') }}
+                    <div>
+                        <strong>Changes requested</strong>
+                        <p>{{ task.review_feedback }}</p>
+                    </div>
+                </div>
+            {% endif %}
+
             <div class="task-card__actions">
                 {% if task.status == 'pending' %}
                     <button type="button" class="task-action task-action--start"
@@ -86,16 +97,21 @@
                     </button>
                 {% elif task.status == 'in_progress' %}
                     <button type="button" class="task-action task-action--submit"
-                            data-update-task
+                            data-submit-task
                             data-task-id="{{ task.id }}"
-                            data-next-status="in_review">
+                            data-task-key="{{ task.issue_key or ('TF-' ~ task.id) }}"
+                            data-task-title="{{ task.title }}">
                         {{ icon('check') }}
                         Submit for review
                     </button>
                 {% elif task.status == 'in_review' %}
                     <span class="task-review-tag">
                         {{ icon('clock') }}
-                        Awaiting manager review
+                        {% if task.submitted_at %}
+                            Submitted {{ task.submitted_at.strftime('%b %d · %H:%M') }}
+                        {% else %}
+                            Awaiting manager review
+                        {% endif %}
                     </span>
                 {% else %}
                     <span class="task-complete-tag">
@@ -191,6 +207,9 @@
             <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path>
             <path d="M12 9v4M12 17h.01"></path>
         </symbol>
+        <symbol id="i-message" viewBox="0 0 24 24">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"></path>
+        </symbol>
         <symbol id="i-arrow-up-right" viewBox="0 0 24 24">
             <path d="M7 17 17 7M7 7h10v10"></path>
         </symbol>
@@ -264,6 +283,7 @@
                     <span>Intern{% if manager %} · Reports to {{ manager.username }}{% endif %}</span>
                 </div>
                 <form action="/logout" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <button type="submit" class="icon-btn" title="Log out" aria-label="Log out">
                         {{ icon('logout') }}
                     </button>
@@ -719,6 +739,95 @@
                 </section>
 
             </main>
+        </div>
+    </div>
+
+    <!-- Submit work modal -->
+    <div class="modal" id="submitTaskModal" aria-hidden="true">
+        <div class="modal-backdrop" data-close-modal></div>
+
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="submitModalTitle">
+            <div class="modal-head">
+                <div>
+                    <p class="eyebrow" id="submitModalKey">TF-0</p>
+                    <h2 id="submitModalTitle">Submit work for review</h2>
+                </div>
+
+                <button type="button" class="icon-btn" data-close-modal aria-label="Close">
+                    {{ icon('close') }}
+                </button>
+            </div>
+
+            <form class="modal-body" id="submitTaskForm" enctype="multipart/form-data">
+                <input type="hidden" id="submitTaskId">
+
+                <p class="submit-task-name" id="submitTaskName"></p>
+
+                <div class="field">
+                    <label for="submissionText">
+                        <span class="field-step">1.</span>
+                        Work summary
+                    </label>
+                    <textarea id="submissionText"
+                              name="work_summary"
+                              maxlength="5000"
+                              required
+                              placeholder="Explain what you completed. Include the main decisions and anything the manager should check..."></textarea>
+                    <p class="field-hint">Required - your manager will see this with your submission.</p>
+                </div>
+
+                <div class="field">
+                    <label for="submissionDeliverables">
+                        <span class="field-step">2.</span>
+                        Deliverables submitted
+                    </label>
+                    <textarea id="submissionDeliverables"
+                              name="deliverables"
+                              maxlength="5000"
+                              required
+                              placeholder="- Requirement documentation&#10;- System architecture diagram&#10;- Technology stack&#10;- Initial database design"></textarea>
+                    <p class="field-hint">List the work you have completed, one item per line.</p>
+                </div>
+
+                <div class="field">
+                    <label for="submissionFile">
+                        <span class="field-step">3.</span>
+                        Attachments or project links
+                    </label>
+                    <input type="file"
+                           id="submissionFile"
+                           name="supporting_document"
+                           accept=".pdf,.docx,.png,.jpg,.jpeg">
+                    <p class="field-hint">Upload supporting documents (PDF, DOCX, PNG, JPG/JPEG, max 10 MB).</p>
+                </div>
+
+                <div class="field">
+                    <label for="submissionUrl">GitHub repository or document link (optional)</label>
+                    <input type="url"
+                           id="submissionUrl"
+                           name="github_url"
+                           maxlength="500"
+                           placeholder="https://github.com/username/project">
+                    <p class="field-hint">Add a repository, pull request, document, or demo link.</p>
+                </div>
+
+                <div class="field">
+                    <label for="submissionNotes">Additional notes (optional)</label>
+                    <textarea id="submissionNotes"
+                              name="additional_notes"
+                              maxlength="2000"
+                              placeholder="Anything else the manager should know?"></textarea>
+                </div>
+
+                <div class="form-error" id="submitFormError" hidden></div>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-ghost" data-close-modal>Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="submitTaskBtn">
+                        Submit for Review
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 

@@ -3,9 +3,14 @@ from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 
 from core.db import Base, engine
+from core.csrf import CSRF_COOKIE_NAME, CSRF_MAX_AGE, generate_csrf_token
 from models.user_model import User
 from models.project_model import Project
 from models.task_model import Task
+from models.task_history_model import TaskHistory
+from models.task_submission_model import TaskSubmission
+from models.task_attachment_model import TaskAttachment
+from models.task_review_model import TaskReview
 
 from routers.auth_API import router as auth_router
 from routers.projects_API import router as projects_router 
@@ -23,6 +28,33 @@ Base.metadata.create_all(bind=engine)
 app = FastAPI(
     title="TaskFlow API"
 )
+
+
+@app.middleware("http")
+async def csrf_cookie_middleware(request, call_next):
+    token = request.cookies.get(CSRF_COOKIE_NAME)
+    set_cookie = token is None
+
+    if set_cookie:
+        token = generate_csrf_token()
+
+    request.state.csrf_token = token
+
+    response = await call_next(request)
+
+    if set_cookie:
+        response.set_cookie(
+            key=CSRF_COOKIE_NAME,
+            value=token,
+            httponly=False,
+            secure=request.url.scheme == "https",
+            samesite="lax",
+            max_age=CSRF_MAX_AGE,
+            path="/",
+        )
+
+    return response
+
 
 templates = Jinja2Templates(directory="frontend/templates")
 

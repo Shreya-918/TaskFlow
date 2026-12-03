@@ -25,6 +25,7 @@
             </span>
 
             <form action="/logout" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit" class="btn btn-danger btn-sm">
                     Logout
                 </button>
