@@ -1,0 +1,298 @@
+/* ==========================================================================
+   TaskFlow — Intern dashboard
+   Shared shell comes from dashboard.css; these are the intern-only pieces.
+   ========================================================================== */
+
+.intern-task-card {
+    border-left: 3px solid transparent;
+}
+
+.kanban-column[data-column="pending"] .intern-task-card {
+    border-left-color: rgba(242, 162, 58, 0.6);
+}
+
+.kanban-column[data-column="in_progress"] .intern-task-card {
+    border-left-color: rgba(75, 141, 248, 0.6);
+}
+
+.kanban-column[data-column="in_review"] .intern-task-card {
+    border-left-color: rgba(109, 74, 255, 0.6);
+}
+
+.kanban-column[data-column="completed"] .intern-task-card {
+    border-left-color: rgba(32, 180, 134, 0.6);
+}
+
+.task-card__actions {
+    padding-top: 9px;
+    margin-top: 9px;
+    border-top: 1px dashed var(--line);
+}
+
+.task-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    font-size: 9.5px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+}
+
+.task-action .icon {
+    width: 12px;
+    height: 12px;
+    stroke-width: 2.2;
+}
+
+.task-action:hover {
+    transform: translateY(-1px);
+}
+
+.task-action:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}
+
+.task-action--start {
+    color: #356fd6;
+    background: var(--info-soft);
+}
+
+.task-action--start:hover {
+    box-shadow: 0 8px 16px -12px rgba(75, 141, 248, 0.9);
+}
+
+.task-action--done {
+    color: #148d6a;
+    background: var(--success-soft);
+}
+
+.task-action--done:hover {
+    box-shadow: 0 8px 16px -12px rgba(32, 180, 134, 0.9);
+}
+
+.task-action--submit {
+    color: var(--primary);
+    background: var(--primary-soft);
+}
+
+.task-action--submit:hover {
+    box-shadow: 0 8px 16px -12px rgba(109, 74, 255, 0.9);
+}
+
+.task-review-tag {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 8px 10px;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border-radius: 8px;
+    font-size: 9.5px;
+    font-weight: 800;
+}
+
+.task-review-tag .icon {
+    width: 12px;
+    height: 12px;
+    stroke-width: 2.2;
+}
+
+.task-action--reopen {
+    color: var(--muted);
+    background: var(--surface-soft);
+}
+
+.task-complete-tag {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 8px 10px;
+    color: var(--success);
+    background: var(--success-soft);
+    border-radius: 8px;
+    font-size: 9.5px;
+    font-weight: 800;
+}
+
+.task-complete-tag .icon {
+    width: 12px;
+    height: 12px;
+    stroke-width: 2.4;
+}
+
+.intern-manager-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 12px;
+    margin: 0 13px 10px;
+    background: linear-gradient(135deg, #f4f0ff 0%, #efeaff 100%);
+    border-radius: 12px;
+}
+
+.intern-manager-strip > div {
+    min-width: 0;
+}
+
+.intern-manager-strip strong,
+.intern-manager-strip span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.intern-manager-strip strong {
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.intern-manager-strip span {
+    color: var(--muted);
+    font-size: 9.5px;
+}
+
+.manager-label {
+    margin-left: auto;
+    padding: 3px 7px;
+    color: var(--primary);
+    background: #fff;
+    border-radius: 5px;
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+}
+
+.intern-project-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 0 13px 13px;
+}
+
+.intern-project-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 8px;
+    border-radius: 10px;
+    transition: background 150ms ease;
+}
+
+.intern-project-row:hover {
+    background: var(--surface-soft);
+}
+
+.intern-project-icon {
+    display: grid;
+    place-items: center;
+    width: 31px;
+    height: 31px;
+    flex: 0 0 auto;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border-radius: 9px;
+}
+
+.intern-project-icon .icon {
+    width: 15px;
+    height: 15px;
+}
+
+.intern-project-info {
+    min-width: 0;
+    flex: 1;
+}
+
+.intern-project-info strong,
+.intern-project-info span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.intern-project-info strong {
+    font-size: 10.5px;
+    font-weight: 700;
+}
+
+.intern-project-info span {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 9px;
+}
+
+.intern-project-progress {
+    width: 48px;
+    flex: 0 0 auto;
+    text-align: right;
+}
+
+.intern-project-progress strong {
+    display: block;
+    color: var(--ink-soft);
+    font-size: 9.5px;
+    font-weight: 800;
+}
+
+.intern-project-progress .progress-track {
+    height: 4px;
+    margin-top: 4px;
+}
+
+.task-line .task-line__time.priority--highest,
+.task-line .task-line__time.priority--high {
+    color: #dc4d5f;
+    background: #ffecef;
+}
+
+.task-line .task-line__time.priority--medium {
+    color: #b47815;
+    background: #fdf3df;
+}
+
+.task-line .task-line__time.priority--low {
+    color: #477ee0;
+    background: #edf3ff;
+}
+
+.task-line .task-line__time.priority--lowest {
+    color: #7f7b98;
+    background: #f0eff5;
+}
+
+.intern-welcome-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    margin-top: 12px;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border-radius: 7px;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.intern-welcome-note .icon {
+    width: 12px;
+    height: 12px;
+}
+
+@media (max-width: 720px) {
+    .intern-manager-strip {
+        margin-right: 10px;
+        margin-left: 10px;
+    }
+}

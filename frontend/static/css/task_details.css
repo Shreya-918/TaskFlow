@@ -1,0 +1,473 @@
+/* ==========================================================================
+   TaskFlow — Manager task details
+   Shared shell, panel and button styles come from dashboard.css.
+   ========================================================================== */
+
+.back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    transition: color 160ms ease, transform 160ms ease;
+}
+
+.back-link:hover {
+    color: var(--primary);
+    transform: translateX(-2px);
+}
+
+.back-link .icon {
+    width: 14px;
+    height: 14px;
+}
+
+.task-detail-heading h1 {
+    max-width: 760px;
+}
+
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 13px;
+    border-radius: 9px;
+    font-size: 10.5px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.status-pill i {
+    width: 7px;
+    height: 7px;
+    background: currentColor;
+    border-radius: 50%;
+}
+
+.status-pill--pending {
+    color: #b47815;
+    background: var(--warning-soft);
+}
+
+.status-pill--in_progress {
+    color: #356fd6;
+    background: var(--info-soft);
+}
+
+.status-pill--in_review {
+    color: var(--primary);
+    background: var(--primary-soft);
+}
+
+.status-pill--completed {
+    color: #148d6a;
+    background: var(--success-soft);
+}
+
+.task-detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(300px, 0.85fr);
+    gap: 22px;
+    align-items: start;
+}
+
+.task-detail-main,
+.task-detail-side {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    min-width: 0;
+}
+
+.detail-type {
+    padding: 5px 9px;
+    color: var(--primary);
+    background: var(--primary-soft);
+    border-radius: 7px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.task-description-body {
+    padding: 0 22px 22px;
+}
+
+.task-description-body p {
+    max-width: 68ch;
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 12.5px;
+    line-height: 1.75;
+    white-space: pre-line;
+}
+
+.task-description-body p.task-description-empty {
+    color: var(--muted);
+    font-style: italic;
+}
+
+/* Workflow ---------------------------------------------------------------- */
+
+.workflow-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0 22px 20px;
+    margin: 0;
+    list-style: none;
+}
+
+.workflow-step {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 0 0 18px;
+}
+
+.workflow-step:last-child {
+    padding-bottom: 0;
+}
+
+.workflow-step::before {
+    position: absolute;
+    top: 27px;
+    left: 13px;
+    width: 2px;
+    height: calc(100% - 24px);
+    content: "";
+    background: var(--line);
+}
+
+.workflow-step:last-child::before {
+    display: none;
+}
+
+.workflow-marker {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+    color: var(--muted);
+    background: var(--surface-soft);
+    border: 2px solid var(--line);
+    border-radius: 50%;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.workflow-marker .icon {
+    width: 12px;
+    height: 12px;
+    stroke-width: 2.6;
+}
+
+.workflow-step strong,
+.workflow-step div > span {
+    display: block;
+}
+
+.workflow-step strong {
+    margin-top: 3px;
+    font-size: 11.5px;
+    font-weight: 800;
+}
+
+.workflow-step div > span {
+    margin-top: 1px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.workflow-step.is-done .workflow-marker {
+    color: #fff;
+    background: var(--success);
+    border-color: var(--success);
+}
+
+.workflow-step.is-done::before {
+    background: rgba(32, 180, 134, 0.35);
+}
+
+.workflow-step.is-current .workflow-marker {
+    color: var(--primary);
+    background: var(--primary-soft);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 4px rgba(109, 74, 255, 0.12);
+}
+
+.workflow-step.is-current strong {
+    color: var(--primary);
+}
+
+/* Status card ------------------------------------------------------------- */
+
+.status-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 13px;
+    margin: 0 18px 16px;
+    border-radius: 13px;
+}
+
+.status-banner--pending {
+    background: var(--warning-soft);
+}
+
+.status-banner--in_progress {
+    background: var(--info-soft);
+}
+
+.status-banner--in_review {
+    background: var(--primary-soft);
+}
+
+.status-banner--completed {
+    background: var(--success-soft);
+}
+
+.status-banner__icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    background: rgba(255, 255, 255, 0.72);
+    border-radius: 10px;
+}
+
+.status-banner__icon .icon {
+    width: 17px;
+    height: 17px;
+}
+
+.status-banner--pending .status-banner__icon { color: #b47815; }
+.status-banner--in_progress .status-banner__icon { color: #356fd6; }
+.status-banner--in_review .status-banner__icon { color: var(--primary); }
+.status-banner--completed .status-banner__icon { color: #148d6a; }
+
+.status-banner strong,
+.status-banner div > span {
+    display: block;
+}
+
+.status-banner strong {
+    margin-top: 1px;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.status-banner div > span {
+    margin-top: 2px;
+    color: var(--ink-soft);
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.manager-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 18px 18px;
+}
+
+.manager-actions__label {
+    margin: 0 0 2px;
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+}
+
+.detail-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+    padding: 11px 12px;
+    border: 0;
+    border-radius: 10px;
+    font-size: 10.5px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+}
+
+.detail-action .icon {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2.4;
+}
+
+.detail-action:hover {
+    transform: translateY(-1px);
+}
+
+.detail-action:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}
+
+.detail-action--approve {
+    color: #fff;
+    background: linear-gradient(135deg, #27c393 0%, var(--success) 100%);
+}
+
+.detail-action--approve:hover {
+    box-shadow: 0 12px 22px -14px rgba(32, 180, 134, 0.95);
+}
+
+.detail-action--changes {
+    color: #b47815;
+    background: var(--warning-soft);
+}
+
+.detail-action--changes:hover {
+    box-shadow: 0 12px 22px -16px rgba(242, 162, 58, 0.95);
+}
+
+.action-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 10px 11px;
+    color: var(--muted);
+    background: var(--surface-soft);
+    border-radius: 9px;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+.action-note .icon {
+    width: 13px;
+    height: 13px;
+    flex: 0 0 auto;
+    margin-top: 1px;
+}
+
+.action-note--done {
+    color: #148d6a;
+    background: var(--success-soft);
+}
+
+/* Task information -------------------------------------------------------- */
+
+.task-info-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0 20px;
+    margin: 0;
+}
+
+.task-info-list > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 10px 0;
+    border-bottom: 1px dashed var(--line);
+}
+
+.task-info-list > div:last-child {
+    border-bottom: 0;
+}
+
+.task-info-list dt {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.task-info-list dd {
+    margin: 0;
+    overflow: hidden;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-align: right;
+    text-overflow: ellipsis;
+}
+
+.assignee-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.assignee-line .avatar {
+    width: 22px;
+    height: 22px;
+    font-size: 8px;
+}
+
+.project-summary {
+    padding: 12px 20px 18px;
+    margin-top: 4px;
+    border-top: 1px solid var(--line);
+}
+
+.project-summary > span {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.project-summary p {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 10.5px;
+    line-height: 1.6;
+}
+
+@media (max-width: 1080px) {
+    .task-detail-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .task-detail-side {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+    }
+}
+
+@media (max-width: 720px) {
+    .task-detail-side {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .task-description-body,
+    .workflow-steps {
+        padding-right: 16px;
+        padding-left: 16px;
+    }
+
+    .status-banner,
+    .manager-actions,
+    .task-info-list {
+        margin-right: 14px;
+        margin-left: 14px;
+        padding-right: 0;
+        padding-left: 0;
+    }
+
+    .project-summary {
+        padding-right: 14px;
+        padding-left: 14px;
+    }
+}

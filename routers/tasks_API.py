@@ -404,13 +404,13 @@ def update_my_task_status(
             detail="Only interns can update task status here"
         )
 
-    # 2. Allow only these status values
-    allowed_statuses = {"pending", "in_progress", "completed"}
+    # 2. Interns can move work forward, but only managers can approve it.
+    allowed_statuses = {"pending", "in_progress", "in_review"}
 
     if status_value not in allowed_statuses:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Status must be pending, in_progress, or completed"
+            detail="Status must be pending, in_progress, or in_review"
         )
 
     # 3. Find a task assigned to the logged-in intern

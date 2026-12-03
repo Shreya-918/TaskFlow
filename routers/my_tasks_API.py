@@ -20,7 +20,7 @@ def get_my_tasks(
     status_filter: str | None = Query(
         default=None,
         alias="status",
-        pattern="^(pending|in_progress|completed)$"
+        pattern="^(pending|in_progress|in_review|completed)$"
     ),
     priority: str | None = Query(
         default=None,

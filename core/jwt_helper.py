@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi import Request
+
 from jose import JWTError, jwt
 from core.db import get_db
 from sqlalchemy.orm import Session
@@ -101,3 +103,40 @@ def manager_required(
         )
 
     return current_user
+
+
+def get_current_user_from_cookie(
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    # Read JWT from the browser cookie
+    token = request.cookies.get("access_token")
+
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated"
+        )
+
+    # Verify JWT and extract user ID
+    user_id = verify_access_token(token)
+
+    if user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token"
+        )
+
+    # Find the user in the database
+    current_user = db.query(User).filter(
+        User.id == user_id
+    ).first()
+
+    if current_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found"
+        )
+
+    return current_user
+

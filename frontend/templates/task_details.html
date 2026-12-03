@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>TaskFlow | {{ task.issue_key or ('TF-' ~ task.id) }}</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/task_details.css') }}">
+</head>
+
+<body>
+
+    {% set status_labels = {
+        'pending': 'To do',
+        'in_progress': 'In progress',
+        'in_review': 'In review',
+        'completed': 'Completed'
+    } %}
+
+    {% set priority_labels = {
+        'highest': 'Highest',
+        'high': 'High',
+        'medium': 'Medium',
+        'low': 'Low',
+        'lowest': 'Lowest'
+    } %}
+
+    {% set status_rank = {
+        'pending': 0,
+        'in_progress': 1,
+        'in_review': 2,
+        'completed': 3
+    } %}
+
+    {% set current_rank = status_rank.get(task.status, 0) %}
+    {% set current_label = status_labels.get(task.status, task.status|capitalize) %}
+
+    {% macro icon(name) -%}
+        <svg class="icon" aria-hidden="true"><use href="#i-{{ name }}"></use></svg>
+    {%- endmacro %}
+
+    <!-- Inline icon set -->
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none" aria-hidden="true">
+        <symbol id="i-logo" viewBox="0 0 24 24">
+            <path d="M5 7.5 12 3l7 4.5v9L12 21l-7-4.5Z"></path>
+            <path d="m8.5 11 2.4 2.4 4.6-4.8"></path>
+        </symbol>
+        <symbol id="i-grid" viewBox="0 0 24 24">
+            <rect x="3" y="3" width="7" height="7" rx="1.6"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.6"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.6"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1.6"></rect>
+        </symbol>
+        <symbol id="i-check-square" viewBox="0 0 24 24">
+            <rect x="3" y="3" width="18" height="18" rx="5"></rect>
+            <path d="m8 12 2.6 2.6L16 9"></path>
+        </symbol>
+        <symbol id="i-calendar" viewBox="0 0 24 24">
+            <rect x="3" y="4.5" width="18" height="17" rx="3"></rect>
+            <path d="M8 2v4M16 2v4M3 10h18"></path>
+        </symbol>
+        <symbol id="i-users" viewBox="0 0 24 24">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path>
+        </symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.64 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.54 1.7 1.7 0 0 0 10 3V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87 1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z"></path>
+        </symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path>
+            <path d="M13.7 21a2 2 0 0 1-3.4 0"></path>
+        </symbol>
+        <symbol id="i-logout" viewBox="0 0 24 24">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <path d="m16 17 5-5-5-5M21 12H9"></path>
+        </symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24">
+            <path d="M4 7h16M4 12h16M4 17h16"></path>
+        </symbol>
+        <symbol id="i-chevron-right" viewBox="0 0 24 24">
+            <path d="m9 18 6-6-6-6"></path>
+        </symbol>
+        <symbol id="i-arrow-left" viewBox="0 0 24 24">
+            <path d="M19 12H5M11 18l-6-6 6-6"></path>
+        </symbol>
+        <symbol id="i-arrow-up-right" viewBox="0 0 24 24">
+            <path d="M7 17 17 7M7 7h10v10"></path>
+        </symbol>
+        <symbol id="i-check" viewBox="0 0 24 24">
+            <path d="m5 12 4.5 4.5L19 7"></path>
+        </symbol>
+        <symbol id="i-rotate" viewBox="0 0 24 24">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+            <path d="M3 3v5h5"></path>
+        </symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 7v5l3 2"></path>
+        </symbol>
+        <symbol id="i-flag" viewBox="0 0 24 24">
+            <path d="M4 21V4a1 1 0 0 1 1-1h12.5a1 1 0 0 1 .8 1.6L15 9l3.3 4.4a1 1 0 0 1-.8 1.6H5"></path>
+        </symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24">
+            <path d="M3 7a2 2 0 0 1 2-2h4l2.2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"></path>
+        </symbol>
+        <symbol id="i-alert" viewBox="0 0 24 24">
+            <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path>
+            <path d="M12 9v4M12 17h.01"></path>
+        </symbol>
+        <symbol id="i-sparkles" viewBox="0 0 24 24">
+            <path d="m12 3 1.3 3.7L17 8l-3.7 1.3L12 13l-1.3-3.7L7 8l3.7-1.3Z"></path>
+            <path d="m19 14 .8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8Z"></path>
+            <path d="m5 14 .8 2.2L8 17l-2.2.8L5 20l-.8-2.2L2 17l2.2-.8Z"></path>
+        </symbol>
+    </svg>
+
+    <div class="app-shell">
+
+        <div class="sidebar-scrim" id="sidebarScrim"></div>
+
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <a class="brand" href="/manager/dashboard-v2">
+                <span class="brand-mark">{{ icon('logo') }}</span>
+                <span>TaskFlow</span>
+            </a>
+
+            <p class="sidebar-label">Workspace</p>
+
+            <nav class="nav" aria-label="Main navigation">
+                <a class="nav-link" href="/manager/dashboard-v2">
+                    {{ icon('grid') }}
+                    <span>Dashboard</span>
+                </a>
+
+                <a class="nav-link" href="/manager/dashboard-v2#board">
+                    {{ icon('check-square') }}
+                    <span>My Tasks</span>
+                </a>
+
+                <a class="nav-link" href="/manager/dashboard-v2#calendar">
+                    {{ icon('calendar') }}
+                    <span>Calendar</span>
+                </a>
+
+                <a class="nav-link" href="/manager/dashboard-v2#team">
+                    {{ icon('users') }}
+                    <span>Team</span>
+                </a>
+
+                <a class="nav-link" href="#settings">
+                    {{ icon('settings') }}
+                    <span>Settings</span>
+                </a>
+            </nav>
+
+            <div class="upgrade-card">
+                <span class="upgrade-icon">{{ icon('sparkles') }}</span>
+                <h3>Review with confidence</h3>
+                <p>Approve finished work or send it back with clear feedback.</p>
+                <a class="btn btn-primary" href="/manager/dashboard-v2#review">
+                    Go to reviews
+                </a>
+            </div>
+
+            <div class="sidebar-user">
+                <span class="avatar">{{ user.username[:2]|upper }}</span>
+                <div>
+                    <strong>{{ user.username }}</strong>
+                    <span>Manager</span>
+                </div>
+                <form action="/logout" method="post">
+                    <button type="submit" class="icon-btn" title="Log out" aria-label="Log out">
+                        {{ icon('logout') }}
+                    </button>
+                </form>
+            </div>
+        </aside>
+
+        <!-- Main area -->
+        <div class="main">
+
+            <header class="topbar">
+                <button type="button" class="icon-btn mobile-menu" id="menuBtn"
+                        aria-label="Open navigation" aria-controls="sidebar">
+                    {{ icon('menu') }}
+                </button>
+
+                <div class="crumb">
+                    <span>Workspace</span>
+                    {{ icon('chevron-right') }}
+                    <a href="/manager/dashboard-v2#board">Tasks</a>
+                    {{ icon('chevron-right') }}
+                    <strong>{{ task.issue_key or ('TF-' ~ task.id) }}</strong>
+                </div>
+
+                <div class="topbar-actions">
+                    <span class="date-chip">
+                        {{ icon('calendar') }}
+                        {{ today.strftime('%b %d, %Y') }}
+                    </span>
+
+                    <button type="button" class="icon-btn" aria-label="Notifications"
+                            data-toast="You're all caught up. No new notifications.">
+                        <span class="notif-dot"></span>
+                        {{ icon('bell') }}
+                    </button>
+
+                    <div class="topbar-user">
+                        <span class="avatar">{{ user.username[:2]|upper }}</span>
+                        <div>
+                            <strong>{{ user.username }}</strong>
+                            <span>Product Manager</span>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="page">
+
+                <section class="page-heading task-detail-heading">
+                    <div>
+                        <a class="back-link" href="/manager/dashboard-v2#board">
+                            {{ icon('arrow-left') }}
+                            Back to task board
+                        </a>
+
+                        <p class="eyebrow">{{ task.issue_key or ('TF-' ~ task.id) }} · {{ project.name if project else 'Project' }}</p>
+                        <h1>{{ task.title }}</h1>
+                        <p class="page-subtitle">
+                            Assigned to <strong>{{ task.assignee_name or 'Unassigned' }}</strong>
+                            {% if task.due_date %}
+                                · Due {{ task.due_date.strftime('%b %d, %Y') }}
+                            {% endif %}
+                        </p>
+                    </div>
+
+                    <div class="heading-actions">
+                        <span class="status-pill status-pill--{{ task.status }}">
+                            <i></i>
+                            {{ current_label }}
+                        </span>
+                    </div>
+                </section>
+
+                <section class="task-detail-grid">
+
+                    <div class="task-detail-main">
+
+                        <section class="panel task-description-panel">
+                            <div class="panel-head">
+                                <div>
+                                    <h3>Description</h3>
+                                    <p>What the intern was asked to deliver.</p>
+                                </div>
+                                <span class="detail-type">{{ task.issue_type|capitalize }}</span>
+                            </div>
+
+                            <div class="task-description-body">
+                                {% if task.description %}
+                                    <p>{{ task.description }}</p>
+                                {% else %}
+                                    <p class="task-description-empty">
+                                        No description has been added to this task yet.
+                                    </p>
+                                {% endif %}
+                            </div>
+                        </section>
+
+                        <section class="panel task-workflow-panel">
+                            <div class="panel-head">
+                                <div>
+                                    <h3>Workflow</h3>
+                                    <p>Tasks move forward through review before completion.</p>
+                                </div>
+                                <span class="panel-count">{{ current_rank + 1 }}/4</span>
+                            </div>
+
+                            <ol class="workflow-steps">
+                                {% for key, label, hint in [
+                                    ('pending', 'Pending', 'Manager assigns the task'),
+                                    ('in_progress', 'In progress', 'Intern is working on it'),
+                                    ('in_review', 'In review', 'Intern submitted the work'),
+                                    ('completed', 'Completed', 'Manager approved the work')
+                                ] %}
+                                    <li class="workflow-step
+                                        {% if current_rank > loop.index0 %}is-done
+                                        {% elif current_rank == loop.index0 %}is-current{% endif %}">
+                                        <span class="workflow-marker">
+                                            {% if current_rank > loop.index0 %}
+                                                {{ icon('check') }}
+                                            {% else %}
+                                                {{ loop.index }}
+                                            {% endif %}
+                                        </span>
+                                        <div>
+                                            <strong>{{ label }}</strong>
+                                            <span>{{ hint }}</span>
+                                        </div>
+                                    </li>
+                                {% endfor %}
+                            </ol>
+                        </section>
+
+                    </div>
+
+                    <aside class="task-detail-side">
+
+                        <section class="panel task-status-panel">
+                            <div class="panel-head">
+                                <div>
+                                    <h3>Task status</h3>
+                                    <p>Current status</p>
+                                </div>
+                            </div>
+
+                            <div class="status-banner status-banner--{{ task.status }}">
+                                <span class="status-banner__icon">
+                                    {% if task.status == 'completed' %}
+                                        {{ icon('check') }}
+                                    {% elif task.status == 'in_review' %}
+                                        {{ icon('clock') }}
+                                    {% elif task.status == 'in_progress' %}
+                                        {{ icon('rotate') }}
+                                    {% else %}
+                                        {{ icon('flag') }}
+                                    {% endif %}
+                                </span>
+                                <div>
+                                    <strong>{{ current_label }}</strong>
+                                    <span>
+                                        {% if task.status == 'pending' %}
+                                            Waiting for the intern to start.
+                                        {% elif task.status == 'in_progress' %}
+                                            The intern is working on this task.
+                                        {% elif task.status == 'in_review' %}
+                                            Submitted and ready for your review.
+                                        {% else %}
+                                            Approved and marked complete.
+                                        {% endif %}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="manager-actions">
+                                <p class="manager-actions__label">Manager actions</p>
+
+                                {% if task.status == 'in_review' %}
+                                    <button type="button" class="detail-action detail-action--approve"
+                                            data-review-task
+                                            data-task-id="{{ task.id }}"
+                                            data-review-action="approve">
+                                        {{ icon('check') }}
+                                        Approve &amp; Complete
+                                    </button>
+
+                                    <button type="button" class="detail-action detail-action--changes"
+                                            data-review-task
+                                            data-task-id="{{ task.id }}"
+                                            data-review-action="request_changes">
+                                        {{ icon('rotate') }}
+                                        Request Changes
+                                    </button>
+                                {% elif task.status == 'completed' %}
+                                    <div class="action-note action-note--done">
+                                        {{ icon('check') }}
+                                        This task has been approved and completed.
+                                    </div>
+                                {% elif task.status == 'in_progress' %}
+                                    <div class="action-note">
+                                        {{ icon('clock') }}
+                                        Waiting for the intern to submit this task for review.
+                                    </div>
+                                {% else %}
+                                    <div class="action-note">
+                                        {{ icon('flag') }}
+                                        Waiting for the intern to start this task.
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </section>
+
+                        <section class="panel task-info-panel">
+                            <div class="panel-head">
+                                <div>
+                                    <h3>Task details</h3>
+                                    <p>Assignment information</p>
+                                </div>
+                            </div>
+
+                            <dl class="task-info-list">
+                                <div>
+                                    <dt>Task ID</dt>
+                                    <dd>{{ task.issue_key or ('TF-' ~ task.id) }}</dd>
+                                </div>
+
+                                <div>
+                                    <dt>Priority</dt>
+                                    <dd>
+                                        <span class="priority priority--{{ task.priority }}">
+                                            {{ priority_labels.get(task.priority, task.priority|capitalize) }}
+                                        </span>
+                                    </dd>
+                                </div>
+
+                                <div>
+                                    <dt>Assigned to</dt>
+                                    <dd>
+                                        {% if task.assignee_name %}
+                                            <span class="assignee-line">
+                                                <span class="avatar avatar--sm avatar--{{ (task.assigned_to or 0) % 4 + 1 }}">
+                                                    {{ task.assignee_name[:2]|upper }}
+                                                </span>
+                                                {{ task.assignee_name }}
+                                            </span>
+                                        {% else %}
+                                            Unassigned
+                                        {% endif %}
+                                    </dd>
+                                </div>
+
+                                <div>
+                                    <dt>Project</dt>
+                                    <dd>{{ project.name if project else 'Project' }}</dd>
+                                </div>
+
+                                <div>
+                                    <dt>Due date</dt>
+                                    <dd>
+                                        {{ task.due_date.strftime('%b %d, %Y') if task.due_date else 'No due date' }}
+                                    </dd>
+                                </div>
+                            </dl>
+
+                            {% if project and project.description %}
+                                <div class="project-summary">
+                                    <span>Project summary</span>
+                                    <p>{{ project.description }}</p>
+                                </div>
+                            {% endif %}
+                        </section>
+
+                    </aside>
+
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite">
+        {{ icon('sparkles') }}
+        <span id="toastText"></span>
+    </div>
+
+    <script src="{{ url_for('static', path='js/dashboard.js') }}"></script>
+</body>
+
+</html>
