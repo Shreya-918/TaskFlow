@@ -241,6 +241,13 @@
                     <span>Team</span>
                 </a>
 
+                {% if user.is_admin %}
+                    <a class="nav-link" href="#manager-invites">
+                        {{ icon('sparkles') }}
+                        <span>Manager invites</span>
+                    </a>
+                {% endif %}
+
                 <a class="nav-link" href="#settings">
                     {{ icon('settings') }}
                     <span>Settings</span>
@@ -299,11 +306,7 @@
                         {{ today.strftime('%b %d, %Y') }}
                     </span>
 
-                    <button type="button" class="icon-btn" aria-label="Notifications"
-                            data-toast="You're all caught up. No new notifications.">
-                        <span class="notif-dot"></span>
-                        {{ icon('bell') }}
-                    </button>
+                    {% include "partials/notification_bell.html" %}
 
                     <div class="topbar-user">
                         <span class="avatar">{{ user.username[:2]|upper }}</span>
@@ -672,7 +675,10 @@
                                                 </span>
                                             </div>
 
-                                            <strong class="review-item__title">{{ task.title }}</strong>
+                                            <a class="review-item__title"
+                                               href="/manager/tasks/{{ task.id }}">
+                                                {{ task.title }}
+                                            </a>
 
                                             <div class="review-item__meta">
                                                 <span>{{ icon('users') }} {{ task.assignee_name or 'Unassigned' }}</span>
@@ -828,6 +834,56 @@
                             </div>
                         </section>
 
+                        {% if user.is_admin %}
+                            <section class="panel invite-panel" id="manager-invites">
+                                <div class="panel-head">
+                                    <div>
+                                        <h3>Manager invitations</h3>
+                                        <p>Invite a verified manager to TaskFlow.</p>
+                                    </div>
+                                    <span class="panel-count" id="invitationCount">0</span>
+                                </div>
+
+                                <form id="invitationForm" class="invite-form">
+                                    <div class="field">
+                                        <label for="inviteEmail">Manager email</label>
+                                        <input type="email" id="inviteEmail"
+                                               placeholder="manager@company.com"
+                                               autocomplete="off" required>
+                                    </div>
+
+                                    <div class="field">
+                                        <label for="inviteDays">Expires in (days)</label>
+                                        <input type="number" id="inviteDays"
+                                               min="1" max="90" value="7" required>
+                                    </div>
+
+                                    <div class="form-error" id="invitationFormError" hidden></div>
+
+                                    <button type="submit" class="btn btn-primary btn-block"
+                                            id="invitationSubmitBtn">
+                                        Create invitation
+                                    </button>
+                                </form>
+
+                                <div class="invite-code-result" id="invitationCodeResult" hidden>
+                                    <strong>Invitation code — shown once</strong>
+                                    <p>Send this code to the manager. It will not be displayed again.</p>
+                                    <div class="invite-code-row">
+                                        <code id="invitationCodeValue"></code>
+                                        <button type="button" class="btn btn-ghost"
+                                                id="copyInvitationCode">
+                                            Copy
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="invite-list" id="invitationList">
+                                    <p class="invite-empty">Loading invitations...</p>
+                                </div>
+                            </section>
+                        {% endif %}
+
                     </aside>
 
                 </section>
@@ -883,10 +939,18 @@
                     </div>
 
                     <div class="field">
-                        <label for="taskDescription">Description</label>
+                        <label for="taskDescription">Instructions</label>
                         <textarea id="taskDescription" name="description"
                                   maxlength="500"
-                                  placeholder="Add a little context for your team (optional)"></textarea>
+                                  placeholder="Explain what the intern should do (optional)"></textarea>
+                    </div>
+
+                    <div class="field">
+                        <label for="taskDeliverables">Expected deliverables</label>
+                        <textarea id="taskDeliverables" name="expected_deliverables"
+                                  maxlength="2000"
+                                  placeholder="e.g. Updated dashboard, tests, and a short summary (optional)"></textarea>
+                        <p class="field-hint">Shown on the intern's task details page.</p>
                     </div>
 
                     <div class="field-row">
@@ -1032,6 +1096,7 @@
     </div>
 
     <script src="{{ url_for('static', path='js/dashboard.js') }}"></script>
+    <script src="{{ url_for('static', path='js/notifications.js') }}"></script>
 </body>
 
 </html>

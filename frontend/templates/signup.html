@@ -51,10 +51,24 @@
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label">Account Role</label>
-                    <input type="text" class="form-control" value="Intern" readonly>
+                    <label class="form-label" for="registrationType">Account Type</label>
+                    <select id="registrationType" class="form-select">
+                        <option value="intern">Intern</option>
+                        <option value="manager">Manager (invitation required)</option>
+                    </select>
                     <small class="text-muted">
-                        New accounts are registered as Intern.
+                        Manager accounts require a valid company invitation.
+                    </small>
+                </div>
+
+                <div class="mb-3 d-none" id="invitationGroup">
+                    <label class="form-label" for="invitationCode">
+                        Manager invitation code
+                    </label>
+                    <input type="text" id="invitationCode" class="form-control"
+                           placeholder="Paste your invitation code" autocomplete="off">
+                    <small class="text-muted">
+                        Ask your company administrator for a one-time invitation code.
                     </small>
                 </div>
 
@@ -75,6 +89,43 @@
     
 <script>
     const signupForm = document.getElementById("signupForm");
+    const registrationType = document.getElementById("registrationType");
+    const invitationGroup = document.getElementById("invitationGroup");
+    const invitationCode = document.getElementById("invitationCode");
+
+    function toggleInvitationField() {
+        const isManager = registrationType.value === "manager";
+
+        invitationGroup.classList.toggle("d-none", !isManager);
+        invitationCode.required = isManager;
+
+        if (!isManager) {
+            invitationCode.value = "";
+        }
+    }
+
+    function errorMessage(data) {
+        if (!data || !data.detail) {
+            return "Signup failed. Please try again.";
+        }
+
+        if (typeof data.detail === "string") {
+            return data.detail;
+        }
+
+        if (Array.isArray(data.detail)) {
+            return data.detail
+                .map(function (item) {
+                    return item.msg || "Invalid value";
+                })
+                .join(". ");
+        }
+
+        return "Signup failed. Please try again.";
+    }
+
+    registrationType.addEventListener("change", toggleInvitationField);
+    toggleInvitationField();
 
     signupForm.addEventListener("submit", async function(event) {
         event.preventDefault();
@@ -85,11 +136,20 @@
         const confirmPassword = document.getElementById("confirmPassword").value;
 
         const message = document.getElementById("message");
+        const isManager = registrationType.value === "manager";
+        const code = invitationCode.value.trim();
 
         // Check password confirmation
         if (password !== confirmPassword) {
             message.className = "alert alert-danger";
             message.textContent = "Passwords do not match.";
+            return;
+        }
+
+        if (isManager && !code) {
+            message.className = "alert alert-danger";
+            message.textContent =
+                "A manager invitation code is required.";
             return;
         }
 
@@ -102,7 +162,9 @@
                 body: JSON.stringify({
                     username: username,
                     email: email,
-                    password: password
+                    password: password,
+                    registration_type: isManager ? "manager" : "intern",
+                    invitation_code: isManager ? code : null
                 })
             });
 
@@ -110,9 +172,12 @@
 
             if (response.ok) {
                 message.className = "alert alert-success";
-                message.textContent = "Account created successfully! Redirecting to login...";
+                message.textContent = isManager
+                    ? "Manager account verified and created! Redirecting to login..."
+                    : "Account created successfully! Redirecting to login...";
 
                 signupForm.reset();
+                toggleInvitationField();
 
                 setTimeout(() => {
                     window.location.href = "/login";
@@ -120,7 +185,7 @@
 
             } else {
                 message.className = "alert alert-danger";
-                message.textContent = data.detail || "Signup failed. Please try again.";
+                message.textContent = errorMessage(data);
             }
 
         } catch (error) {

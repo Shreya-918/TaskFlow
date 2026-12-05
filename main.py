@@ -11,12 +11,16 @@ from models.task_history_model import TaskHistory
 from models.task_submission_model import TaskSubmission
 from models.task_attachment_model import TaskAttachment
 from models.task_review_model import TaskReview
+from models.notification_model import Notification
+from models.manager_invitation_model import ManagerInvitation
 
 from routers.auth_API import router as auth_router
 from routers.projects_API import router as projects_router 
 from routers.tasks_API import router as tasks_router
 from routers.my_tasks_API import router as my_tasks_router
 from routers.users_API import router as users_router
+from routers.notifications_API import router as notifications_router
+from routers.invitations_API import router as invitations_router
 
 from routers.frontend_API import router as frontend_router
 
@@ -69,5 +73,7 @@ app.include_router(projects_router)
 app.include_router(tasks_router)
 app.include_router(my_tasks_router)
 app.include_router(users_router)
+app.include_router(notifications_router)
+app.include_router(invitations_router)
 
 app.include_router(frontend_router)

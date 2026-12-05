@@ -25,6 +25,8 @@
 
     {% set action_labels = {
         'created': 'created this task',
+        'updated': 'updated the task',
+        'assigned': 'assigned the task',
         'status_changed': 'changed the status',
         'submitted': 'submitted work for review',
         'approved': 'approved the task',
@@ -224,11 +226,7 @@
                         {{ today.strftime('%b %d, %Y') }}
                     </span>
 
-                    <button type="button" class="icon-btn" aria-label="Notifications"
-                            data-toast="You're all caught up. No new notifications.">
-                        <span class="notif-dot"></span>
-                        {{ icon('bell') }}
-                    </button>
+                    {% include "partials/notification_bell.html" %}
 
                     <div class="topbar-user">
                         <span class="avatar">{{ user.username[:2]|upper }}</span>
@@ -274,8 +272,8 @@
                         <section class="panel task-description-panel">
                             <div class="panel-head">
                                 <div>
-                                    <h3>Description</h3>
-                                    <p>What the intern was asked to deliver.</p>
+                                    <h3>Instructions</h3>
+                                    <p>What the intern was asked to do.</p>
                                 </div>
                                 <span class="detail-type">{{ task.issue_type|capitalize }}</span>
                             </div>
@@ -286,6 +284,25 @@
                                 {% else %}
                                     <p class="task-description-empty">
                                         No description has been added to this task yet.
+                                    </p>
+                                {% endif %}
+                            </div>
+                        </section>
+
+                        <section class="panel task-description-panel">
+                            <div class="panel-head">
+                                <div>
+                                    <h3>Expected deliverables</h3>
+                                    <p>What the intern was asked to hand in.</p>
+                                </div>
+                            </div>
+
+                            <div class="task-description-body">
+                                {% if task.expected_deliverables %}
+                                    <p>{{ task.expected_deliverables }}</p>
+                                {% else %}
+                                    <p class="task-description-empty">
+                                        No separate deliverables were listed for this task.
                                     </p>
                                 {% endif %}
                             </div>
@@ -794,6 +811,7 @@
     </div>
 
     <script src="{{ url_for('static', path='js/dashboard.js') }}"></script>
+    <script src="{{ url_for('static', path='js/notifications.js') }}"></script>
 </body>
 
 </html>

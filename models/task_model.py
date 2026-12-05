@@ -30,6 +30,12 @@ class Task(Base):
         String(500), nullable=True
     )
 
+    # Optional checklist of what the intern is expected to deliver. Kept on
+    # the task so notification messages can stay short.
+    expected_deliverables: Mapped[str | None] = mapped_column(
+        Text, nullable=True
+    )
+
     status: Mapped[str] = mapped_column(
         String(20), default="pending", nullable=False
     )
@@ -124,6 +130,12 @@ class Task(Base):
         back_populates="task",
         order_by="TaskReview.id.desc()",
         cascade="all, delete-orphan"
+    )
+
+    notifications = relationship(
+        "Notification",
+        back_populates="task",
+        passive_deletes=True
     )
 
     @property

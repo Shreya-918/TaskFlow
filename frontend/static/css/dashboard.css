@@ -2076,6 +2076,16 @@ svg {
     white-space: nowrap;
 }
 
+a.review-item__title {
+    color: inherit;
+    text-decoration: none;
+}
+
+a.review-item__title:hover {
+    color: var(--primary);
+    text-decoration: underline;
+}
+
 .review-item__meta {
     display: flex;
     flex-wrap: wrap;
@@ -2394,4 +2404,525 @@ svg {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
     }
+}
+
+/* ==========================================================================
+   Notification center
+   ========================================================================== */
+
+.notification-center {
+    position: relative;
+}
+
+.notification-bell {
+    position: relative;
+}
+
+.notif-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    display: grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    color: #ffffff;
+    background: var(--danger);
+    border: 2px solid var(--surface);
+    border-radius: 999px;
+    font-size: 8px;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.notif-badge[hidden] {
+    display: none;
+}
+
+.notification-dropdown {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    width: min(390px, calc(100vw - 24px));
+    max-height: min(540px, calc(100vh - 100px));
+    overflow: hidden;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--shadow-lg);
+}
+
+.notification-dropdown[hidden] {
+    display: none;
+}
+
+.notification-dropdown__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 15px 16px 12px;
+    border-bottom: 1px solid var(--line);
+}
+
+.notification-dropdown__head strong {
+    display: block;
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.notification-dropdown__head span {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 600;
+}
+
+.notification-mark-all {
+    flex: none;
+    padding: 0;
+    color: var(--primary);
+    background: transparent;
+    border: 0;
+    font-size: 9px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.notification-mark-all[hidden] {
+    display: none;
+}
+
+.notification-mark-all:hover {
+    color: var(--primary-dark);
+    text-decoration: underline;
+}
+
+.notification-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 7px;
+    overflow-y: auto;
+}
+
+.notification-item {
+    position: relative;
+    display: flex;
+    gap: 9px;
+    padding: 10px 10px 10px 9px;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    transition: background 150ms ease, border-color 150ms ease;
+}
+
+.notification-item:hover {
+    background: var(--surface-soft);
+    border-color: var(--line);
+}
+
+.notification-item.is-unread {
+    background: var(--surface-tint);
+}
+
+.notification-item.is-unread:hover {
+    background: #ece6ff;
+}
+
+.notification-unread-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin-top: 5px;
+    background: var(--primary);
+    border-radius: 50%;
+}
+
+.notification-item.is-read .notification-unread-dot {
+    display: none;
+}
+
+.notification-item__body {
+    flex: 1;
+    min-width: 0;
+}
+
+.notification-item__meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.notification-type {
+    color: var(--primary);
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
+.notification-time {
+    flex: none;
+    color: var(--muted);
+    font-size: 8px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.notification-message {
+    display: block;
+    color: var(--ink-soft);
+    font-size: 10.5px;
+    line-height: 1.5;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+a.notification-message:hover {
+    color: var(--primary);
+}
+
+.notification-mark-read {
+    margin-top: 6px;
+    padding: 0;
+    color: var(--primary);
+    background: transparent;
+    border: 0;
+    font-size: 8.5px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.notification-mark-read:hover {
+    text-decoration: underline;
+}
+
+.notification-empty {
+    display: grid;
+    place-items: center;
+    gap: 5px;
+    padding: 30px 18px;
+    text-align: center;
+}
+
+.notification-empty .icon {
+    width: 22px;
+    height: 22px;
+    margin-bottom: 3px;
+    color: var(--muted);
+    opacity: 0.55;
+}
+
+.notification-empty strong {
+    color: var(--ink-soft);
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.notification-empty span {
+    max-width: 230px;
+    color: var(--muted);
+    font-size: 9.5px;
+    line-height: 1.5;
+}
+
+.notification-empty--error strong {
+    color: var(--danger);
+}
+
+.notification-dropdown__foot {
+    padding: 11px 16px;
+    text-align: center;
+    border-top: 1px solid var(--line);
+}
+
+.notification-view-all {
+    color: var(--primary);
+    font-size: 9.5px;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.notification-view-all:hover {
+    color: var(--primary-dark);
+    text-decoration: underline;
+}
+
+/* Full notification page ------------------------------------------------ */
+
+.notifications-page {
+    min-height: 100vh;
+    background: var(--bg);
+}
+
+.notifications-page__topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px clamp(18px, 4vw, 48px);
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+}
+
+.notifications-page__main {
+    width: min(920px, calc(100% - 32px));
+    margin: 0 auto;
+    padding: 34px 0 60px;
+}
+
+.notifications-page__hero {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 22px;
+    margin-bottom: 22px;
+}
+
+.notifications-page__hero h1 {
+    margin: 3px 0 6px;
+    color: var(--ink);
+    font-size: clamp(28px, 4vw, 40px);
+    font-weight: 800;
+    letter-spacing: -1.4px;
+}
+
+.notifications-page__hero p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.notifications-page__hero strong {
+    color: var(--ink-soft);
+}
+
+.notifications-page__panel {
+    overflow: hidden;
+}
+
+.notification-page-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 0 21px 21px;
+}
+
+.notification-page-list .notification-item {
+    padding: 13px 14px;
+    border-color: var(--line);
+}
+
+.notification-page-list .notification-message {
+    font-size: 12px;
+}
+
+.notification-page-list .notification-time,
+.notification-page-list .notification-type {
+    font-size: 9px;
+}
+
+.notification-page-list .notification-mark-read {
+    font-size: 9.5px;
+}
+
+@media (max-width: 720px) {
+    .notification-dropdown {
+        position: fixed;
+        top: calc(var(--topbar-height) + 8px);
+        right: 12px;
+        left: 12px;
+        width: auto;
+    }
+
+    .notifications-page__topbar {
+        padding: 14px 16px;
+    }
+
+    .notifications-page__main {
+        width: calc(100% - 24px);
+        padding-top: 24px;
+    }
+
+    .notifications-page__hero {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .notifications-page__hero .btn {
+        align-self: flex-start;
+    }
+
+    .notification-page-list {
+        padding-right: 14px;
+        padding-left: 14px;
+    }
+}
+
+/* ==========================================================================
+   Manager invitations
+   ========================================================================== */
+
+.invite-form {
+    padding: 0 21px 16px;
+}
+
+.invite-form .field {
+    margin-bottom: 12px;
+}
+
+.invite-form .btn {
+    width: 100%;
+}
+
+.invite-code-result {
+    padding: 12px 14px;
+    margin: 0 21px 16px;
+    background: var(--success-soft);
+    border: 1px solid #b7e7d7;
+    border-radius: 10px;
+}
+
+.invite-code-result strong {
+    display: block;
+    color: #148d6a;
+    font-size: 10.5px;
+    font-weight: 800;
+}
+
+.invite-code-result p {
+    margin: 4px 0 9px;
+    color: #2f6b59;
+    font-size: 9.5px;
+    line-height: 1.5;
+}
+
+.invite-code-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.invite-code-row code {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    color: var(--ink);
+    background: #ffffff;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    font-size: 10px;
+    overflow-wrap: anywhere;
+}
+
+.invite-code-row .btn {
+    flex: none;
+    padding: 7px 10px;
+    font-size: 9.5px;
+}
+
+.invite-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 21px 18px;
+}
+
+.invite-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+}
+
+.invite-row__info {
+    flex: 1;
+    min-width: 0;
+}
+
+.invite-row__info strong {
+    display: block;
+    overflow: hidden;
+    color: var(--ink);
+    font-size: 10.5px;
+    font-weight: 800;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.invite-row__info span {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 9px;
+}
+
+.invite-status {
+    flex: none;
+    padding: 3px 6px;
+    border-radius: 5px;
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
+.invite-status--pending {
+    color: #b47815;
+    background: var(--warning-soft);
+}
+
+.invite-status--used {
+    color: #148d6a;
+    background: var(--success-soft);
+}
+
+.invite-status--expired {
+    color: #9a4b12;
+    background: #fff4e8;
+}
+
+.invite-status--revoked {
+    color: #8a3b3b;
+    background: #f7e9e9;
+}
+
+.invite-revoke {
+    flex: none;
+    padding: 4px 6px;
+    color: #a33b3b;
+    background: transparent;
+    border: 0;
+    border-radius: 5px;
+    font-size: 9px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.invite-revoke:hover {
+    background: #f7e9e9;
+}
+
+.invite-revoke:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.invite-empty {
+    margin: 0;
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.5;
 }

@@ -318,6 +318,10 @@
             const projectId = document.getElementById("taskProject").value;
             const title = document.getElementById("taskTitle").value.trim();
             const description = document.getElementById("taskDescription").value.trim();
+            const deliverablesField = document.getElementById("taskDeliverables");
+            const expectedDeliverables = deliverablesField
+                ? deliverablesField.value.trim()
+                : "";
             const issueType = document.getElementById("taskType").value;
             const priority = document.getElementById("taskPriority").value;
             const dueDate = document.getElementById("taskDueDate").value;
@@ -335,6 +339,7 @@
             const payload = {
                 title: title,
                 description: description || null,
+                expected_deliverables: expectedDeliverables || null,
                 issue_type: issueType,
                 priority: priority,
                 due_date: dueDate || null,
@@ -582,6 +587,281 @@
             }
         );
     });
+
+    /* ----------------------------------------------------------------------
+       Manager invitations (company administrators only)
+       ---------------------------------------------------------------------- */
+
+    const invitationForm = document.getElementById("invitationForm");
+    const invitationList = document.getElementById("invitationList");
+    const invitationCount = document.getElementById("invitationCount");
+    const invitationCodeResult = document.getElementById("invitationCodeResult");
+    const invitationCodeValue = document.getElementById("invitationCodeValue");
+    const invitationFormError = document.getElementById("invitationFormError");
+    const invitationSubmitBtn = document.getElementById("invitationSubmitBtn");
+    const copyInvitationCode = document.getElementById("copyInvitationCode");
+
+    function setInvitationError(message) {
+        if (!invitationFormError) {
+            return;
+        }
+
+        invitationFormError.textContent = message || "";
+        invitationFormError.hidden = !message;
+    }
+
+    function formatInvitationDate(value) {
+        if (!value) {
+            return "";
+        }
+
+        const date = new Date(value);
+
+        if (Number.isNaN(date.getTime())) {
+            return "";
+        }
+
+        return date.toLocaleString(undefined, {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+            hour: "numeric",
+            minute: "2-digit"
+        });
+    }
+
+    function renderInvitations(items) {
+        if (!invitationList) {
+            return;
+        }
+
+        invitationList.replaceChildren();
+
+        if (invitationCount) {
+            invitationCount.textContent = String(items.length);
+        }
+
+        if (!items.length) {
+            const empty = document.createElement("p");
+            empty.className = "invite-empty";
+            empty.textContent = "No manager invitations yet.";
+            invitationList.appendChild(empty);
+            return;
+        }
+
+        items.forEach(function (invitation) {
+            const row = document.createElement("div");
+            row.className = "invite-row";
+
+            const info = document.createElement("div");
+            info.className = "invite-row__info";
+
+            const email = document.createElement("strong");
+            email.textContent = invitation.email;
+
+            const meta = document.createElement("span");
+            meta.textContent =
+                invitation.status +
+                " · expires " +
+                formatInvitationDate(invitation.expires_at);
+
+            info.appendChild(email);
+            info.appendChild(meta);
+
+            const badge = document.createElement("span");
+            badge.className = "invite-status invite-status--" + invitation.status;
+            badge.textContent = invitation.status;
+
+            row.appendChild(info);
+            row.appendChild(badge);
+
+            if (invitation.status === "pending") {
+                const revoke = document.createElement("button");
+                revoke.type = "button";
+                revoke.className = "invite-revoke";
+                revoke.textContent = "Revoke";
+                revoke.addEventListener("click", function () {
+                    revokeInvitation(invitation.id, revoke);
+                });
+                row.appendChild(revoke);
+            }
+
+            invitationList.appendChild(row);
+        });
+    }
+
+    async function loadInvitations() {
+        if (!invitationList) {
+            return;
+        }
+
+        try {
+            const response = await fetch("/manager/invitations", {
+                credentials: "same-origin"
+            });
+            let data = null;
+
+            try {
+                data = await response.json();
+            } catch (error) {
+                data = null;
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    parseError(data, "Could not load invitations.")
+                );
+            }
+
+            renderInvitations(Array.isArray(data) ? data : []);
+        } catch (error) {
+            invitationList.replaceChildren();
+
+            const empty = document.createElement("p");
+            empty.className = "invite-empty";
+            empty.textContent =
+                error.message || "Could not load invitations.";
+            invitationList.appendChild(empty);
+        }
+    }
+
+    async function revokeInvitation(invitationId, button) {
+        button.disabled = true;
+        button.textContent = "Revoking...";
+
+        try {
+            const response = await fetch(
+                "/manager/invitations/" +
+                    encodeURIComponent(invitationId) +
+                    "/revoke",
+                {
+                    method: "POST",
+                    headers: {
+                        "X-CSRF-Token": getCsrfToken()
+                    },
+                    credentials: "same-origin"
+                }
+            );
+
+            let data = null;
+
+            try {
+                data = await response.json();
+            } catch (error) {
+                data = null;
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    parseError(data, "Could not revoke invitation.")
+                );
+            }
+
+            showToast("Invitation revoked.");
+            loadInvitations();
+        } catch (error) {
+            button.disabled = false;
+            button.textContent = "Revoke";
+            showToast(error.message || "Could not revoke invitation.");
+        }
+    }
+
+    if (invitationForm) {
+        loadInvitations();
+
+        invitationForm.addEventListener("submit", async function (event) {
+            event.preventDefault();
+            setInvitationError("");
+
+            if (invitationCodeResult) {
+                invitationCodeResult.hidden = true;
+            }
+
+            const emailField = document.getElementById("inviteEmail");
+            const daysField = document.getElementById("inviteDays");
+            const email = emailField.value.trim();
+            const days = Number(daysField.value) || 7;
+
+            if (!email) {
+                setInvitationError("Enter the manager's email address.");
+                emailField.focus();
+                return;
+            }
+
+            const originalLabel = invitationSubmitBtn.textContent;
+
+            invitationSubmitBtn.disabled = true;
+            invitationSubmitBtn.textContent = "Creating...";
+
+            try {
+                const response = await fetch("/manager/invitations", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRF-Token": getCsrfToken()
+                    },
+                    credentials: "same-origin",
+                    body: JSON.stringify({
+                        email: email,
+                        expires_in_days: days
+                    })
+                });
+
+                let data = null;
+
+                try {
+                    data = await response.json();
+                } catch (error) {
+                    data = null;
+                }
+
+                if (!response.ok) {
+                    throw new Error(
+                        parseError(data, "Could not create invitation.")
+                    );
+                }
+
+                if (invitationCodeValue) {
+                    invitationCodeValue.textContent = data.invitation_code;
+                }
+
+                if (invitationCodeResult) {
+                    invitationCodeResult.hidden = false;
+                }
+
+                invitationForm.reset();
+                daysField.value = "7";
+                showToast("Invitation created. Copy the code now.");
+                loadInvitations();
+            } catch (error) {
+                setInvitationError(
+                    error.message || "Could not create invitation."
+                );
+            } finally {
+                invitationSubmitBtn.disabled = false;
+                invitationSubmitBtn.textContent = originalLabel;
+            }
+        });
+    }
+
+    if (copyInvitationCode && invitationCodeValue) {
+        copyInvitationCode.addEventListener("click", async function () {
+            const code = invitationCodeValue.textContent.trim();
+
+            if (!code) {
+                return;
+            }
+
+            try {
+                await navigator.clipboard.writeText(code);
+                showToast("Invitation code copied.");
+            } catch (error) {
+                showToast(
+                    "Could not copy automatically. Select the code and copy it."
+                );
+            }
+        });
+    }
 
     // Shared toast helper for page-specific scripts.
     window.TaskFlow = window.TaskFlow || {};

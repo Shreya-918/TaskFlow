@@ -40,3 +40,17 @@ def require_csrf(request: Request) -> None:
     """Dependency that validates the CSRF header for fetch/JSON routes."""
 
     validate_csrf(request)
+
+
+def require_csrf_for_cookie(request: Request) -> None:
+    """Validate CSRF only when the request authenticates with a cookie.
+
+    Bearer-token API clients are not vulnerable to browser CSRF, so they can
+    use the same PATCH endpoints without a CSRF token. Browser fetch calls use
+    the access_token cookie and must include X-CSRF-Token.
+    """
+
+    authorization = request.headers.get("Authorization", "")
+
+    if not authorization.lower().startswith("bearer "):
+        validate_csrf(request)

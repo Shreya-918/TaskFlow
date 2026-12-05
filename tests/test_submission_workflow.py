@@ -288,10 +288,16 @@ class SubmissionWorkflowTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["status"], "in_progress")
 
-        # Intern sees feedback and resubmits.
+        # The dashboard shows a compact changes-requested indicator; the full
+        # feedback lives on the task details page.
         headers = self.login_as(2, "/intern/dashboard")
         response = self.client.get("/intern/dashboard")
+        self.assertIn("Changes requested", response.text)
+
+        response = self.client.get(f"/intern/tasks/{task_id}")
+        self.assertEqual(response.status_code, 200, response.text)
         self.assertIn(feedback, response.text)
+        self.assertIn("Resubmit Task", response.text)
 
         second_summary = "Added error handling and updated the diagrams."
         response = self.client.post(

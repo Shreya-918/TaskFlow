@@ -12,6 +12,7 @@ Priority = Literal["lowest", "low", "medium", "high", "highest"]
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
+    expected_deliverables: str | None = Field(default=None, max_length=2000)
     assigned_to: int | None = Field(default=None, gt=0)
 
     issue_type: IssueType = "task"
@@ -22,6 +23,7 @@ class TaskCreate(BaseModel):
 class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=500)
+    expected_deliverables: str | None = Field(default=None, max_length=2000)
 
     issue_type: IssueType | None = None
     priority: Priority | None = None
@@ -37,6 +39,7 @@ class TaskResponse(BaseModel):
     issue_key: str | None = None
     title: str
     description: str | None
+    expected_deliverables: str | None = None
     status: str
     project_id: int
     assigned_to: int | None = None

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+
+    <title>TaskFlow | Notifications</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/dashboard.css') }}">
+</head>
+
+<body data-notifications-page="true">
+
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none" aria-hidden="true">
+        <symbol id="i-bell" viewBox="0 0 24 24">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path>
+            <path d="M13.7 21a2 2 0 0 1-3.4 0"></path>
+        </symbol>
+        <symbol id="i-check" viewBox="0 0 24 24">
+            <path d="m5 12 4.5 4.5L19 7"></path>
+        </symbol>
+        <symbol id="i-inbox" viewBox="0 0 24 24">
+            <path d="M21 12h-6l-2 3h-2l-2-3H3"></path>
+            <path d="M5.4 5.3 3 12v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6l-2.4-6.7A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.9 1.3Z"></path>
+        </symbol>
+        <symbol id="i-sparkles" viewBox="0 0 24 24">
+            <path d="m12 3 1.3 3.7L17 8l-3.7 1.3L12 13l-1.3-3.7L7 8l3.7-1.3Z"></path>
+            <path d="m19 14 .8 2.2L22 17l-2.2.8L19 20l-.8-2.2L16 17l2.2-.8Z"></path>
+            <path d="m5 14 .8 2.2L8 17l-2.2.8L5 20l-.8-2.2L2 17l2.2-.8Z"></path>
+        </symbol>
+    </svg>
+
+    <div class="notifications-page">
+        <header class="notifications-page__topbar">
+            <a class="brand" href="{{ dashboard_url }}">
+                <span class="brand-mark">
+                    <svg class="icon" aria-hidden="true"><use href="#i-bell"></use></svg>
+                </span>
+                <span>TaskFlow</span>
+            </a>
+
+            <a class="btn btn-ghost" href="{{ dashboard_url }}">
+                Back to dashboard
+            </a>
+        </header>
+
+        <main class="notifications-page__main">
+            <section class="notifications-page__hero">
+                <div>
+                    <p class="eyebrow">Inbox</p>
+                    <h1>Notifications</h1>
+                    <p>
+                        Task assignments, submissions, reviews and deadlines.
+                        <strong id="notificationsPageUnread">0</strong> unread.
+                    </p>
+                </div>
+
+                <button type="button"
+                        class="btn btn-primary"
+                        id="notificationsPageMarkAll">
+                    Mark all as read
+                </button>
+            </section>
+
+            <section class="panel notifications-page__panel">
+                <div class="panel-head">
+                    <div>
+                        <h3>All activity</h3>
+                        <p>Newest notifications appear first.</p>
+                    </div>
+                    <span class="panel-count" id="notificationsPageCount">0</span>
+                </div>
+
+                <div class="notification-page-list" id="notificationsPageList">
+                    <div class="notification-empty">
+                        <svg class="icon" aria-hidden="true"><use href="#i-bell"></use></svg>
+                        <strong>You're all caught up</strong>
+                        <span>New task activity will appear here.</span>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite">
+        <svg class="icon" aria-hidden="true"><use href="#i-sparkles"></use></svg>
+        <span id="toastText"></span>
+    </div>
+
+    <script src="{{ url_for('static', path='js/dashboard.js') }}"></script>
+    <script src="{{ url_for('static', path='js/notifications.js') }}"></script>
+</body>
+
+</html>

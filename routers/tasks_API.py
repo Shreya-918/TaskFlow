@@ -1,20 +1,61 @@
 
-from fastapi import APIRouter, Depends, HTTPException, status,Body ,BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, status, Body
 from sqlalchemy.orm import Session
 
-from core.jwt_helper import get_current_user, get_db,manager_required
+from core.jwt_helper import get_current_user, get_db, manager_required
 from core.task_history import record_task_history
 from models.user_model import User
 from models.project_model import Project
 from models.task_model import Task
-from schemas.tasks_pydantic import TaskCreate, TaskResponse,TaskUpdate,TaskAssignment
-from notification_service import notify_task_assigned
+from schemas.tasks_pydantic import TaskCreate, TaskResponse, TaskUpdate, TaskAssignment
+from notification_service import notify_task_assigned, notify_task_updated
 
 router = APIRouter(
     prefix="/projects/{project_id}/tasks",
     tags=["Tasks"]
 )
 
+
+_UPDATE_FIELD_LABELS = {
+    "title": "title",
+    "description": "instructions",
+    "expected_deliverables": "expected deliverables",
+    "issue_type": "issue type",
+    "priority": "priority",
+    "due_date": "due date",
+}
+
+
+def _format_history_value(field: str, value) -> str:
+    if value is None or value == "":
+        return "not set"
+
+    if field == "due_date":
+        return value.strftime("%b %d, %Y")
+
+    if field in {"priority", "issue_type"}:
+        return str(value).capitalize()
+
+    return str(value)
+
+
+def _build_update_note(changes: list[tuple[str, object, object]]) -> str:
+    """Build a readable change summary with old and new values."""
+
+    parts = []
+
+    for field, old_value, new_value in changes:
+        label = _UPDATE_FIELD_LABELS.get(field, field)
+
+        if field in {"due_date", "priority", "issue_type"}:
+            parts.append(
+                f"{label}: {_format_history_value(field, old_value)} → "
+                f"{_format_history_value(field, new_value)}"
+            )
+        else:
+            parts.append(f"{label} updated")
+
+    return "Updated " + "; ".join(parts) + "."
 
 
 @router.post(
@@ -70,6 +111,7 @@ def create_task(
     new_task = Task(
         title=task_data.title,
         description=task_data.description,
+        expected_deliverables=task_data.expected_deliverables,
         project_id=project.id,
         assigned_to=assignee.id if assignee else None,
         issue_type=task_data.issue_type,
@@ -96,6 +138,9 @@ def create_task(
                 if assignee else None
             ),
         )
+
+        if assignee is not None:
+            notify_task_assigned(db, new_task, assignee)
 
         db.commit()
         db.refresh(new_task)
@@ -269,9 +314,26 @@ def update_task(
         )
 
     update_data = task_data.model_dump(exclude_unset=True)
+    changes = []
 
     for field, value in update_data.items():
-        setattr(task, field, value)
+        old_value = getattr(task, field)
+
+        if old_value != value:
+            changes.append((field, old_value, value))
+            setattr(task, field, value)
+
+    if changes:
+        changed_fields = [field for field, _, _ in changes]
+
+        record_task_history(
+            db=db,
+            task=task,
+            user=current_user,
+            action="updated",
+            note=_build_update_note(changes),
+        )
+        notify_task_updated(db, task, changed_fields)
 
     db.commit()
     db.refresh(task)
@@ -319,7 +381,6 @@ def assign_task(
     project_id: int,
     task_id: int,
     assignment_data: TaskAssignment,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(manager_required)
 ):
@@ -367,38 +428,24 @@ def assign_task(
         detail="You can assign tasks only to your own interns"
     )
 
-    
-# Check whether the assignee is actually changing
+    # Check whether the assignee is actually changing
     assignee_changed = task.assigned_to != assignee.id
 
     if assignee_changed:
         task.assigned_to = assignee.id
-        db.commit()
-        db.refresh(task)
 
-        background_tasks.add_task(
-            notify_task_assigned,
-            username=assignee.username,
-            task_title=task.title,
-            issue_key=task.issue_key
+        record_task_history(
+            db=db,
+            task=task,
+            user=current_user,
+            action="assigned",
+            note=f"Task assigned to {assignee.username}.",
         )
 
-    else:
-        # No assignment change, so no notification is needed
-        db.commit()
-        db.refresh(task)
-
-    return task
+        notify_task_assigned(db, task, assignee)
 
     db.commit()
     db.refresh(task)
-
-    background_tasks.add_task(
-    notify_task_assigned,
-    username=assignee.username,
-    task_title=task.title,
-    issue_key=task.issue_key
-   )
 
     return task
 

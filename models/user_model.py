@@ -1,5 +1,5 @@
 
-from sqlalchemy import String, Integer, ForeignKey
+from sqlalchemy import Boolean, String, Integer, ForeignKey, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.db import Base
@@ -38,6 +38,16 @@ class User(Base):
         server_default="intern"
     )
 
+    # Company administrators can create manager invitations. This is
+    # separate from the manager role so existing manager permissions and
+    # dashboards remain unchanged.
+    is_admin: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false()
+    )
+
     # Links an intern to their manager
     manager_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id"),
@@ -71,4 +81,12 @@ class User(Base):
         "User",
         back_populates="manager",
         foreign_keys=[manager_id]
+    )
+
+    # In-app notifications for this user
+    notifications = relationship(
+        "Notification",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        order_by="Notification.created_at.desc()"
     )

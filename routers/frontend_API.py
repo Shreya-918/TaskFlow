@@ -27,6 +27,12 @@ from core.uploads import (
     resolve_storage_path,
     save_upload,
 )
+from notification_service import (
+    notify_changes_requested,
+    notify_manager_task_submitted,
+    notify_task_approved,
+    notify_task_assigned,
+)
 from models.project_model import Project
 from models.task_attachment_model import TaskAttachment
 from models.task_history_model import TaskHistory
@@ -265,6 +271,81 @@ def intern_dashboard(
             "csrf_token": get_csrf_token(request),
         }
     )
+
+@router.get("/intern/tasks/{task_id}")
+def intern_task_details(
+    task_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_from_cookie)
+):
+    if current_user.role != "intern":
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. Interns only."
+        )
+
+    # Access control: an intern can only open a task assigned to them.
+    task = db.query(Task).filter(
+        Task.id == task_id,
+        Task.assigned_to == current_user.id
+    ).first()
+
+    if task is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Task not found or not assigned to you."
+        )
+
+    history = db.query(TaskHistory).filter(
+        TaskHistory.task_id == task.id
+    ).order_by(
+        TaskHistory.created_at.desc(),
+        TaskHistory.id.desc()
+    ).all()
+
+    manager = task.project.owner if task.project else current_user.manager
+
+    return templates.TemplateResponse(
+        request=request,
+        name="intern_task_details.html",
+        context={
+            "user": current_user,
+            "task": task,
+            "project": task.project,
+            "manager": manager,
+            "latest_submission": task.latest_submission,
+            "previous_submissions": task.submissions[1:],
+            "reviews": task.reviews,
+            "latest_review": task.latest_review,
+            "history": history,
+            "today": date.today(),
+            "csrf_token": get_csrf_token(request),
+        }
+    )
+
+
+@router.get("/notifications/view")
+def notifications_page(
+    request: Request,
+    current_user: User = Depends(get_current_user_from_cookie)
+):
+    dashboard_url = (
+        "/manager/dashboard-v2"
+        if current_user.role == "manager"
+        else "/intern/dashboard"
+    )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="notifications.html",
+        context={
+            "user": current_user,
+            "dashboard_url": dashboard_url,
+            "csrf_token": get_csrf_token(request),
+        }
+    )
+
 
 @router.get("/manager/projects")
 def manager_projects(
@@ -677,6 +758,7 @@ def create_task_web(
     new_task = Task(
         title=task_data.title,
         description=task_data.description,
+        expected_deliverables=task_data.expected_deliverables,
         project_id=project.id,
         assigned_to=assignee.id if assignee else None,
         issue_type=task_data.issue_type,
@@ -699,6 +781,9 @@ def create_task_web(
             to_status="pending",
             note=f"Task assigned to {assignee.username}." if assignee else None,
         )
+
+        if assignee is not None:
+            notify_task_assigned(db, new_task, assignee)
 
         db.commit()
         db.refresh(new_task)
@@ -866,6 +951,10 @@ async def submit_task_web(
 
     submitted_at = datetime.now(timezone.utc)
 
+    is_resubmission = db.query(TaskSubmission).filter(
+        TaskSubmission.task_id == task.id
+    ).count() > 0
+
     submission = TaskSubmission(
         task_id=task.id,
         intern_id=current_user.id,
@@ -924,6 +1013,13 @@ async def submit_task_web(
             to_status="in_review",
             note=work_summary,
             submission=submission,
+        )
+
+        notify_manager_task_submitted(
+            db,
+            task,
+            current_user,
+            is_resubmission=is_resubmission,
         )
 
         db.commit()
@@ -1033,6 +1129,11 @@ def review_task_web(
         note=feedback,
         submission=latest_submission,
     )
+
+    if action == "approve":
+        notify_task_approved(db, task)
+    else:
+        notify_changes_requested(db, task, feedback)
 
     db.commit()
     db.refresh(task)

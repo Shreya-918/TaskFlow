@@ -24,6 +24,13 @@
         'lowest': 'Lowest'
     } %}
 
+    {% set status_labels = {
+        'pending': 'To do',
+        'in_progress': 'In progress',
+        'in_review': 'In review',
+        'completed': 'Completed'
+    } %}
+
     {% macro icon(name) -%}
         <svg class="icon" aria-hidden="true"><use href="#i-{{ name }}"></use></svg>
     {%- endmacro %}
@@ -31,8 +38,10 @@
     {% macro task_card(task) -%}
         <article
             class="task-card intern-task-card"
+            id="task-{{ task.id }}"
             tabindex="0"
             role="button"
+            data-task-id="{{ task.id }}"
             data-title="{{ task.title }}"
             data-key="{{ task.issue_key or ('TF-' ~ task.id) }}"
             data-description="{{ task.description or '' }}"
@@ -54,11 +63,11 @@
 
             <h5>{{ task.title }}</h5>
 
-            <p class="task-card__desc">
-                {{ task.description or 'No description added yet.' }}
-            </p>
-
             <div class="task-card__meta">
+                <span class="task-status-chip task-status-chip--{{ task.status }}">
+                    {{ status_labels.get(task.status, task.status|capitalize) }}
+                </span>
+
                 {% if task.due_date %}
                     <span class="due {% if task.due_date < today and task.status != 'completed' %}is-late{% elif (task.due_date - today).days <= 2 and task.due_date >= today %}is-soon{% endif %}">
                         {{ icon('calendar') }}
@@ -77,11 +86,11 @@
             </div>
 
             {% if task.status == 'in_progress' and task.review_feedback %}
-                <div class="task-feedback-note">
+                <div class="task-feedback-note task-feedback-note--compact">
                     {{ icon('message') }}
                     <div>
                         <strong>Changes requested</strong>
-                        <p>{{ task.review_feedback }}</p>
+                        <span>Open this task to review the feedback and resubmit.</span>
                     </div>
                 </div>
             {% endif %}
@@ -319,11 +328,7 @@
                         {{ today.strftime('%b %d, %Y') }}
                     </span>
 
-                    <button type="button" class="icon-btn" aria-label="Notifications"
-                            data-toast="You're all caught up. No new notifications.">
-                        <span class="notif-dot"></span>
-                        {{ icon('bell') }}
-                    </button>
+                    {% include "partials/notification_bell.html" %}
 
                     <div class="topbar-user">
                         <span class="avatar">{{ user.username[:2]|upper }}</span>
@@ -468,7 +473,7 @@
                                 </span>
                             </div>
 
-                            <div class="kanban" id="kanbanBoard">
+                            <div class="kanban" id="kanbanBoard" data-task-base="/intern/tasks">
                                 {% for status_key, column_label in [
                                     ('pending', 'To do'),
                                     ('in_progress', 'In progress'),
@@ -893,6 +898,7 @@
 
     <script src="{{ url_for('static', path='js/dashboard.js') }}"></script>
     <script src="{{ url_for('static', path='js/intern.js') }}"></script>
+    <script src="{{ url_for('static', path='js/notifications.js') }}"></script>
 </body>
 
 </html>

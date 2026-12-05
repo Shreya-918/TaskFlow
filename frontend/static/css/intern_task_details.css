@@ -1,0 +1,151 @@
+/* ==========================================================================
+   TaskFlow — Intern task details
+   Builds on dashboard.css and task_details.css.
+   ========================================================================== */
+
+/* Approval ---------------------------------------------------------------- */
+
+.approval-body {
+    padding: 0 21px 20px;
+}
+
+.approval-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 12px;
+    color: #148d6a;
+    background: var(--success-soft);
+    border-radius: 9px;
+    font-size: 10.5px;
+    font-weight: 800;
+}
+
+.approval-badge .icon {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2.6;
+}
+
+.approval-comment {
+    margin-top: 14px;
+}
+
+.approval-comment h4 {
+    margin: 0 0 5px;
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.approval-comment p {
+    margin: 0;
+    padding: 13px 15px;
+    color: var(--ink-soft);
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.7;
+    white-space: pre-line;
+}
+
+.approval-empty {
+    margin: 14px 0 0;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.approval-reviewer {
+    display: block;
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 9.5px;
+    font-weight: 700;
+}
+
+/* Manager feedback -------------------------------------------------------- */
+
+.feedback-body {
+    padding: 0 21px 20px;
+}
+
+.feedback-body > p {
+    margin: 0;
+    padding: 13px 15px;
+    color: #7a4315;
+    background: #fff4e8;
+    border: 1px solid #ffd9b5;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.7;
+    white-space: pre-line;
+}
+
+.feedback-reviewer {
+    display: block;
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 9.5px;
+    font-weight: 700;
+}
+
+.feedback-requirements {
+    padding: 13px 15px;
+    margin: 16px 0;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+
+.feedback-requirements h4 {
+    margin: 0 0 7px;
+    color: var(--ink-soft);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.feedback-requirements ul {
+    padding-left: 18px;
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 11px;
+    line-height: 1.7;
+}
+
+.feedback-requirements li + li {
+    margin-top: 3px;
+}
+
+/* Resubmit form ----------------------------------------------------------- */
+
+.resubmit-panel[hidden] {
+    display: none;
+}
+
+.resubmit-form {
+    padding: 0 21px 21px;
+}
+
+.resubmit-form .modal-actions {
+    padding-top: 4px;
+}
+
+.resubmit-form .btn .icon {
+    width: 13px;
+    height: 13px;
+}
+
+@media (max-width: 720px) {
+    .approval-body,
+    .feedback-body,
+    .resubmit-form {
+        padding-right: 16px;
+        padding-left: 16px;
+    }
+}

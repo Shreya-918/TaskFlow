@@ -1,0 +1,42 @@
+<div class="notification-center" id="notificationCenter">
+    <button type="button"
+            class="icon-btn notification-bell"
+            id="notificationBell"
+            aria-label="Notifications"
+            aria-haspopup="true"
+            aria-expanded="false"
+            aria-controls="notificationDropdown">
+        <span class="notif-badge" id="notificationBadge" hidden>0</span>
+        <svg class="icon" aria-hidden="true"><use href="#i-bell"></use></svg>
+    </button>
+
+    <div class="notification-dropdown" id="notificationDropdown" hidden>
+        <div class="notification-dropdown__head">
+            <div>
+                <strong>Notifications</strong>
+                <span id="notificationUnreadLabel">You're all caught up</span>
+            </div>
+
+            <button type="button"
+                    class="notification-mark-all"
+                    id="notificationMarkAll"
+                    hidden>
+                Mark all as read
+            </button>
+        </div>
+
+        <div class="notification-list" id="notificationList">
+            <div class="notification-empty">
+                <svg class="icon" aria-hidden="true"><use href="#i-bell"></use></svg>
+                <strong>You're all caught up</strong>
+                <span>New task activity will appear here.</span>
+            </div>
+        </div>
+
+        <div class="notification-dropdown__foot">
+            <a href="/notifications/view" class="notification-view-all">
+                View all notifications
+            </a>
+        </div>
+    </div>
+</div>

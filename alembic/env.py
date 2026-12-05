@@ -13,6 +13,8 @@ from models import (
     task_submission_model,
     task_attachment_model,
     task_review_model,
+    notification_model,
+    manager_invitation_model,
 )
 
 # Alembic configuration

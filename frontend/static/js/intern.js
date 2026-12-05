@@ -291,4 +291,29 @@
         });
     }
 
+    /* ----------------------------------------------------------------------
+       Open a task detail modal from a notification deep link
+       ---------------------------------------------------------------------- */
+
+    function openTaskFromHash() {
+        const match = window.location.hash.match(/^#task-(\d+)$/);
+
+        if (!match) {
+            return;
+        }
+
+        const card = document.getElementById("task-" + match[1]);
+
+        if (!card) {
+            return;
+        }
+
+        window.setTimeout(function () {
+            card.click();
+        }, 120);
+    }
+
+    window.addEventListener("hashchange", openTaskFromHash);
+    openTaskFromHash();
+
 })();

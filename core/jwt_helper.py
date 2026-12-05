@@ -19,6 +19,7 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
 bearer_scheme = HTTPBearer()
+optional_bearer_scheme = HTTPBearer(auto_error=False)
 
 
 
@@ -136,6 +137,81 @@ def get_current_user_from_cookie(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found"
+        )
+
+    return current_user
+
+
+def get_current_user_from_bearer_or_cookie(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(
+        optional_bearer_scheme
+    ),
+    db: Session = Depends(get_db)
+):
+    """Authenticate API clients with Bearer JWT or browser cookie auth.
+
+    The notification API is used by both the dashboards (cookie) and JSON
+    clients (Bearer), so this dependency accepts either one.
+    """
+
+    token = (
+        credentials.credentials
+        if credentials is not None
+        else request.cookies.get("access_token")
+    )
+
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    user_id = verify_access_token(token)
+
+    if user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    current_user = db.query(User).filter(
+        User.id == user_id
+    ).first()
+
+    if current_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found"
+        )
+
+    return current_user
+
+
+def admin_manager_required(
+    current_user: User = Depends(get_current_user_from_bearer_or_cookie),
+):
+    """Require a verified manager who is also a company administrator.
+
+    Accepts either a Bearer token (API clients) or the browser cookie used
+    by the manager dashboard.
+    """
+
+    if current_user.role != "manager":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only managers can manage manager invitations"
+        )
+
+    if not getattr(current_user, "is_admin", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Only company administrators can manage manager "
+                "invitations"
+            )
         )
 
     return current_user
