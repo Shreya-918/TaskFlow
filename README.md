@@ -12,7 +12,8 @@ Interns track assigned tasks, submit deliverables, and receive notifications.
 - Work submissions with attachments and review history
 - Approve / request-changes review workflow
 - In-app notifications for assignment, updates, submissions, and reviews
-- Secure manager onboarding through one-time company invitations
+- Administrator-created manager accounts with one-time temporary passwords
+- Forced password change on first sign-in and a shared profile/settings page
 - Role and ownership checks enforced on the server for every request
 
 ## Tech stack
@@ -75,25 +76,29 @@ Open `http://127.0.0.1:8000`.
 ## Account and role model
 
 - Interns self-register from `/signup`. The backend always assigns the intern role.
-- Managers can only be created with a valid, email-bound invitation code.
-- Invitation codes are stored as SHA-256 hashes, expire automatically, and are
-  single-use.
+- Managers are created by a company administrator with an email address and an
+  optional full name. No email or SMTP setup is required.
+- The backend generates a unique temporary password for each manager account.
+  Only its hash is stored; the plaintext password is returned to the
+  administrator exactly once.
+- On first sign-in the manager is sent to `/profile` and must choose a new
+  password before the dashboard unlocks.
 - Only company administrators (`role = manager` and `is_admin = true`) can create
-  manager invitations.
+  manager accounts, reset temporary passwords, or revoke pending accounts.
 - Existing managers keep their dashboards and data; the migration marks existing
   managers as administrators.
 
-### Create an invitation
+### Create a manager account
 
-Administrators can create invitations from the **Manager invites** panel on the
+Administrators can create accounts from the **Manager accounts** panel on the
 manager dashboard, or from the server shell:
 
 ```powershell
-.\venv\Scripts\python.exe -m scripts.create_manager_invitation --email manager@company.com
+.\venv\Scripts\python.exe -m scripts.create_manager_invitation --email manager@company.com --name "Manager Name"
 ```
 
-The plaintext code is printed once. Share it with the manager; it cannot be
-retrieved again.
+The temporary password is printed once. Share it with the manager; it cannot be
+retrieved again. The administrator can reset it from the dashboard if needed.
 
 ### Grant administrator rights to an existing manager
 
@@ -117,5 +122,7 @@ $env:PYTHONPATH="."
   every request.
 - Cross-manager access is prevented through project ownership and
   `manager_id` checks.
-- Manager invitation codes are never returned by list endpoints or written to
-  logs.
+- Temporary passwords and internal invitation references are never returned by
+  list endpoints or written to logs.
+- Deactivated accounts and managers who still need to change their password are
+  blocked from dashboard routes by the JWT dependencies and web middleware.

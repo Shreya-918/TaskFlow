@@ -80,7 +80,7 @@
                 <span class="task-card__people">
                     <span class="avatar avatar--sm avatar--{{ (task.assigned_to or 0) % 4 + 1 }}"
                           title="{{ task.assignee_name or 'You' }}">
-                        {{ (task.assignee_name or 'Me')[:2]|upper }}
+                        {{ (task.assignee_name or 'Me')[:1]|upper }}
                     </span>
                 </span>
             </div>
@@ -269,7 +269,7 @@
                     <span>Calendar</span>
                 </a>
 
-                <a class="nav-link" href="#settings">
+                <a class="nav-link" href="/profile">
                     {{ icon('settings') }}
                     <span>Settings</span>
                 </a>
@@ -286,10 +286,12 @@
             </div>
 
             <div class="sidebar-user">
-                <span class="avatar">{{ user.username[:2]|upper }}</span>
+                <a class="avatar" href="/profile" title="Open profile">{{ (user.full_name or user.username)[:1]|upper }}</a>
                 <div>
-                    <strong>{{ user.username }}</strong>
-                    <span>Intern{% if manager %} · Reports to {{ manager.username }}{% endif %}</span>
+                    <a class="sidebar-user__name" href="/profile">
+                        <strong>{{ user.full_name or user.username }}</strong>
+                    </a>
+                    <span>Intern{% if manager %} · Reports to {{ manager.full_name or manager.username }}{% endif %}</span>
                 </div>
                 <form action="/logout" method="post">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -330,13 +332,13 @@
 
                     {% include "partials/notification_bell.html" %}
 
-                    <div class="topbar-user">
-                        <span class="avatar">{{ user.username[:2]|upper }}</span>
+                    <a class="topbar-user" href="/profile" title="Open profile">
+                        <span class="avatar">{{ (user.full_name or user.username)[:1]|upper }}</span>
                         <div>
-                            <strong>{{ user.username }}</strong>
+                            <strong>{{ user.full_name or user.username }}</strong>
                             <span>Intern</span>
                         </div>
-                    </div>
+                    </a>
                 </div>
             </header>
 
@@ -615,7 +617,7 @@
                             {% if manager %}
                                 <div class="intern-manager-strip">
                                     <span class="avatar avatar--sm">
-                                        {{ manager.username[:2]|upper }}
+                                        {{ (manager.full_name or manager.username)[:1]|upper }}
                                     </span>
                                     <div>
                                         <strong>{{ manager.username }}</strong>

@@ -1,9 +1,11 @@
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 
-from core.db import Base, engine
+from core.db import Base, engine, SessionLocal
 from core.csrf import CSRF_COOKIE_NAME, CSRF_MAX_AGE, generate_csrf_token
+from core.jwt_helper import verify_access_token
 from models.user_model import User
 from models.project_model import Project
 from models.task_model import Task
@@ -58,6 +60,44 @@ async def csrf_cookie_middleware(request, call_next):
         )
 
     return response
+
+
+_PASSWORD_CHANGE_PROTECTED_PREFIXES = (
+    "/manager",
+    "/intern",
+    "/notifications",
+    "/web/manager",
+    "/web/intern",
+)
+
+
+@app.middleware("http")
+async def enforce_password_change_middleware(request, call_next):
+    path = request.url.path
+
+    if path.startswith(_PASSWORD_CHANGE_PROTECTED_PREFIXES):
+        token = request.cookies.get("access_token")
+
+        if token:
+            user_id = verify_access_token(token)
+
+            if user_id is not None:
+                db = SessionLocal()
+
+                try:
+                    user = db.query(User).filter(
+                        User.id == user_id
+                    ).first()
+
+                    if user is not None and user.must_change_password:
+                        return RedirectResponse(
+                            url="/profile",
+                            status_code=303,
+                        )
+                finally:
+                    db.close()
+
+    return await call_next(request)
 
 
 templates = Jinja2Templates(directory="frontend/templates")

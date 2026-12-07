@@ -1,13 +1,11 @@
-import hashlib
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from fastapi.testclient import TestClient
 
 import main  # noqa: F401  (registers models and creates tables)
 from core.db import SessionLocal
 from core.jwt_helper import create_access_token
-from manager_invitation_service import create_invitation
 from models.manager_invitation_model import ManagerInvitation
 from models.notification_model import Notification
 from models.project_model import Project
@@ -68,6 +66,11 @@ class ManagerRegistrationTests(unittest.TestCase):
                     synchronize_session=False
                 )
 
+            for invitation_id in self.created_invitation_ids:
+                db.query(ManagerInvitation).filter(
+                    ManagerInvitation.id == invitation_id
+                ).delete(synchronize_session=False)
+
             for user_id in self.created_user_ids:
                 db.query(Notification).filter(
                     Notification.user_id == user_id
@@ -85,11 +88,6 @@ class ManagerRegistrationTests(unittest.TestCase):
                 db.query(User).filter(User.id == user_id).delete(
                     synchronize_session=False
                 )
-
-            for invitation_id in self.created_invitation_ids:
-                db.query(ManagerInvitation).filter(
-                    ManagerInvitation.id == invitation_id
-                ).delete(synchronize_session=False)
 
             db.commit()
         finally:
@@ -112,80 +110,143 @@ class ManagerRegistrationTests(unittest.TestCase):
         username: str,
         email: str,
         password: str = "TestPass123!",
-        registration_type: str = "intern",
-        invitation_code: str | None = None,
         extra: dict | None = None,
     ):
         payload = {
             "username": username,
             "email": email,
             "password": password,
-            "registration_type": registration_type,
         }
-
-        if invitation_code is not None:
-            payload["invitation_code"] = invitation_code
 
         if extra:
             payload.update(extra)
 
         return self.client.post("/auth/signup", json=payload)
 
-    def signup_user(
-        self,
-        *,
-        prefix: str,
-        registration_type: str = "intern",
-        invitation_code: str | None = None,
-        email: str | None = None,
-    ) -> dict:
-        email = email or self.email(prefix)
+    def signup_intern(self, *, prefix: str = "intern") -> dict:
+        self.client.cookies.clear()
         response = self.signup(
             username=self.unique(prefix),
-            email=email,
-            registration_type=registration_type,
-            invitation_code=invitation_code,
+            email=self.email(prefix),
         )
         self.assertEqual(response.status_code, 200, response.text)
         data = response.json()
         self.created_user_ids.append(data["id"])
         return data
 
-    def create_invitation_record(
+    def bearer_headers(self, user_id: int) -> dict:
+        token = create_access_token({"sub": str(user_id)})
+        return {"Authorization": f"Bearer {token}"}
+
+    def csrf_token(self) -> str:
+        self.client.get("/login")
+        token = self.client.cookies.get("csrf_token")
+        self.assertTrue(token)
+        return token
+
+    def create_manager_account(
         self,
-        email: str,
         *,
-        days: int = 7,
-        created_by_id: int | None = 1,
-        expired: bool = False,
-        used: bool = False,
-        revoked: bool = False,
-    ) -> tuple[int, str]:
+        email: str | None = None,
+        full_name: str | None = "Test Manager",
+        expires_in_days: int = 7,
+    ) -> dict:
+        email = email or self.email("manager")
+        self.client.cookies.clear()
+
+        payload = {
+            "email": email,
+            "expires_in_days": expires_in_days,
+        }
+
+        if full_name is not None:
+            payload["full_name"] = full_name
+
+        response = self.client.post(
+            "/manager/invitations",
+            json=payload,
+            headers=self.bearer_headers(1),
+        )
+        self.assertEqual(response.status_code, 201, response.text)
+
+        data = response.json()
+        self.created_invitation_ids.append(data["id"])
+        self.created_user_ids.append(data["created_user_id"])
+        self.assertEqual(data["email"], email)
+        self.assertTrue(data["temporary_password"])
+        self.assertNotIn("code_hash", data)
+        return data
+
+    def web_login(self, *, email: str, password: str):
+        token = self.csrf_token()
+        return self.client.post(
+            "/web/login",
+            data={
+                "email": email,
+                "password": password,
+                "csrf_token": token,
+            },
+            follow_redirects=False,
+        )
+
+    def change_password(
+        self,
+        *,
+        current_password: str,
+        new_password: str,
+        confirm_password: str | None = None,
+    ):
+        token = self.client.cookies.get("csrf_token") or self.csrf_token()
+        return self.client.post(
+            "/web/profile/change-password",
+            data={
+                "current_password": current_password,
+                "new_password": new_password,
+                "confirm_password": (
+                    confirm_password
+                    if confirm_password is not None
+                    else new_password
+                ),
+                "csrf_token": token,
+            },
+            follow_redirects=False,
+        )
+
+    def finish_manager_setup(
+        self,
+        *,
+        email: str,
+        temporary_password: str,
+        new_password: str = "ManagerPass123!",
+    ) -> int:
+        """Sign in with the temporary password and replace it."""
+
+        self.client.cookies.clear()
+        response = self.web_login(
+            email=email,
+            password=temporary_password,
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertEqual(response.headers["location"], "/profile")
+
+        response = self.change_password(
+            current_password=temporary_password,
+            new_password=new_password,
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertIn("/manager/dashboard-v2", response.headers["location"])
+
         db = SessionLocal()
 
         try:
-            invitation, code = create_invitation(
-                db,
-                email=email,
-                created_by_id=created_by_id,
-                expires_in_days=days,
-            )
-
-            now = datetime.now(timezone.utc)
-
-            if expired:
-                invitation.expires_at = now - timedelta(minutes=5)
-
-            if used:
-                invitation.used_at = now
-
-            if revoked:
-                invitation.revoked_at = now
-
-            db.commit()
-            db.refresh(invitation)
-            self.created_invitation_ids.append(invitation.id)
-            return invitation.id, code
+            user = db.query(User).filter(
+                User.email == email.lower()
+            ).first()
+            self.assertIsNotNone(user)
+            self.assertFalse(user.must_change_password)
+            self.assertIsNone(user.temp_password_expires_at)
+            self.assertIsNotNone(user.last_password_change_at)
+            return user.id
         finally:
             db.close()
 
@@ -202,20 +263,16 @@ class ManagerRegistrationTests(unittest.TestCase):
 
         return {"X-CSRF-Token": csrf_token}
 
-    def bearer_headers(self, user_id: int) -> dict:
-        token = create_access_token({"sub": str(user_id)})
-        return {"Authorization": f"Bearer {token}"}
-
     # ------------------------------------------------------------------
-    # Registration tests
+    # Public signup
     # ------------------------------------------------------------------
 
     def test_intern_signup_forces_intern_role(self):
+        self.client.cookies.clear()
         email = self.email("intern")
         response = self.signup(
             username=self.unique("intern"),
             email=email,
-            registration_type="intern",
         )
         self.assertEqual(response.status_code, 200, response.text)
 
@@ -223,8 +280,10 @@ class ManagerRegistrationTests(unittest.TestCase):
         self.created_user_ids.append(data["id"])
         self.assertEqual(data["role"], "intern")
         self.assertFalse(data["is_admin"])
+        self.assertTrue(data["is_active"])
+        self.assertFalse(data["must_change_password"])
 
-        # A role submitted by the client must be rejected outright.
+        # Public signup cannot smuggle in a manager role or admin flag.
         response = self.signup(
             username=self.unique("role-injection"),
             email=self.email("role-injection"),
@@ -239,20 +298,36 @@ class ManagerRegistrationTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422, response.text)
 
-        # An invitation code is not accepted on the intern path.
-        _, code = self.create_invitation_record(self.email("intern-code"))
+        # The old manager invitation signup path is gone.
         response = self.signup(
-            username=self.unique("intern-code"),
-            email=self.email("intern-code"),
-            registration_type="intern",
-            invitation_code=code,
+            username=self.unique("manager-signup"),
+            email=self.email("manager-signup"),
+            extra={
+                "registration_type": "manager",
+                "invitation_code": "anything",
+            },
         )
-        self.assertEqual(response.status_code, 400, response.text)
+        self.assertEqual(response.status_code, 422, response.text)
 
         # The intern only reaches intern routes.
-        headers = self.login_as(data["id"], "/intern/dashboard")
+        self.login_as(data["id"], "/intern/dashboard")
         response = self.client.get("/manager/dashboard-v2")
         self.assertEqual(response.status_code, 403, response.text)
+
+        # The shared profile page works for interns too.
+        profile = self.client.get("/profile")
+        self.assertEqual(profile.status_code, 200, profile.text)
+        self.assertIn(email, profile.text)
+        self.assertIn("Intern", profile.text)
+        self.assertIn(
+            f'<div class="profile-avatar" aria-hidden="true">'
+            f'{data["username"][:1].upper()}</div>',
+            profile.text,
+        )
+
+        response = self.client.get("/settings", follow_redirects=False)
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertEqual(response.headers["location"], "/profile")
 
         response = self.client.post(
             "/projects/",
@@ -267,154 +342,8 @@ class ManagerRegistrationTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 403, response.text)
 
-    def test_manager_signup_with_valid_invitation(self):
-        email = self.email("manager")
-        invitation_id, code = self.create_invitation_record(email)
-
-        response = self.signup(
-            username=self.unique("manager"),
-            email=email,
-            registration_type="manager",
-            invitation_code=code,
-        )
-        self.assertEqual(response.status_code, 200, response.text)
-
-        data = response.json()
-        self.created_user_ids.append(data["id"])
-        self.assertEqual(data["role"], "manager")
-        self.assertFalse(data["is_admin"])
-
-        db = SessionLocal()
-
-        try:
-            invitation = db.query(ManagerInvitation).filter(
-                ManagerInvitation.id == invitation_id
-            ).first()
-            self.assertIsNotNone(invitation.used_at)
-            self.assertEqual(invitation.used_by_id, data["id"])
-            self.assertEqual(
-                invitation.code_hash,
-                hashlib.sha256(code.encode("utf-8")).hexdigest(),
-            )
-            self.assertNotEqual(invitation.code_hash, code)
-        finally:
-            db.close()
-
-        self.login_as(data["id"], "/manager/dashboard-v2")
-
-    def test_manager_signup_requires_invitation(self):
-        response = self.signup(
-            username=self.unique("manager"),
-            email=self.email("manager"),
-            registration_type="manager",
-        )
-        self.assertEqual(response.status_code, 400, response.text)
-
-        response = self.signup(
-            username=self.unique("manager"),
-            email=self.email("manager"),
-            registration_type="manager",
-            invitation_code="not-a-real-invitation",
-        )
-        self.assertEqual(response.status_code, 400, response.text)
-
-    def test_expired_invitation_is_rejected(self):
-        email = self.email("expired")
-        _, code = self.create_invitation_record(email, expired=True)
-
-        response = self.signup(
-            username=self.unique("expired"),
-            email=email,
-            registration_type="manager",
-            invitation_code=code,
-        )
-        self.assertEqual(response.status_code, 400, response.text)
-        self.assertIn("expired", response.json()["detail"].lower())
-
-    def test_used_invitation_cannot_be_reused(self):
-        email = self.email("used")
-        _, code = self.create_invitation_record(email, used=True)
-
-        response = self.signup(
-            username=self.unique("used"),
-            email=email,
-            registration_type="manager",
-            invitation_code=code,
-        )
-        self.assertEqual(response.status_code, 400, response.text)
-        self.assertIn("already been used", response.json()["detail"].lower())
-
-    def test_revoked_invitation_is_rejected(self):
-        email = self.email("revoked")
-        _, code = self.create_invitation_record(email, revoked=True)
-
-        response = self.signup(
-            username=self.unique("revoked"),
-            email=email,
-            registration_type="manager",
-            invitation_code=code,
-        )
-        self.assertEqual(response.status_code, 400, response.text)
-        self.assertIn("revoked", response.json()["detail"].lower())
-
-    def test_invitation_email_must_match(self):
-        invitation_email = self.email("invited")
-        _, code = self.create_invitation_record(invitation_email)
-
-        response = self.signup(
-            username=self.unique("mismatch"),
-            email=self.email("different"),
-            registration_type="manager",
-            invitation_code=code,
-        )
-        self.assertEqual(response.status_code, 400, response.text)
-        self.assertIn(
-            "different email",
-            response.json()["detail"].lower(),
-        )
-
-    def test_invitation_cannot_be_consumed_twice(self):
-        email = self.email("reuse")
-        _, code = self.create_invitation_record(email)
-
-        first = self.signup(
-            username=self.unique("reuse"),
-            email=email,
-            registration_type="manager",
-            invitation_code=code,
-        )
-        self.assertEqual(first.status_code, 200, first.text)
-        first_id = first.json()["id"]
-        self.created_user_ids.append(first_id)
-
-        # Free the email so the second attempt reaches the invitation check
-        # instead of failing on a duplicate email.
-        db = SessionLocal()
-
-        try:
-            db.query(User).filter(User.id == first_id).delete(
-                synchronize_session=False
-            )
-            db.commit()
-        finally:
-            db.close()
-
-        self.created_user_ids.remove(first_id)
-
-        second = self.signup(
-            username=self.unique("reuse"),
-            email=email,
-            registration_type="manager",
-            invitation_code=code,
-        )
-        self.assertEqual(second.status_code, 400, second.text)
-        self.assertIn(
-            "already been used",
-            second.json()["detail"].lower(),
-        )
-
     # ------------------------------------------------------------------
-    # Administrator invitation tests
+    # Administrator account creation
     # ------------------------------------------------------------------
 
     def test_existing_manager_is_an_administrator(self):
@@ -428,77 +357,324 @@ class ManagerRegistrationTests(unittest.TestCase):
         finally:
             db.close()
 
-    def test_admin_can_create_list_and_revoke_invitations(self):
-        email = self.email("admin-created")
-        headers = self.bearer_headers(1)
-
-        response = self.client.post(
-            "/manager/invitations",
-            json={"email": email, "expires_in_days": 7},
-            headers=headers,
+    def test_admin_creates_manager_with_one_time_password(self):
+        email = self.email("created-manager")
+        created = self.create_manager_account(
+            email=email,
+            full_name="Ada Lovelace",
         )
-        self.assertEqual(response.status_code, 201, response.text)
 
-        created = response.json()
-        self.created_invitation_ids.append(created["id"])
-        self.assertEqual(created["email"], email)
         self.assertEqual(created["status"], "pending")
-        self.assertTrue(created["invitation_code"])
+        self.assertEqual(created["full_name"], "Ada Lovelace")
+        self.assertEqual(created["username"], "ada.lovelace")
+        self.assertNotIn("invitation_code", created)
         self.assertNotIn("code_hash", created)
 
+        db = SessionLocal()
+
+        try:
+            user = db.query(User).filter(User.id == created["created_user_id"]).first()
+            self.assertIsNotNone(user)
+            self.assertEqual(user.role, "manager")
+            self.assertFalse(user.is_admin)
+            self.assertTrue(user.is_active)
+            self.assertTrue(user.must_change_password)
+            self.assertIsNotNone(user.temp_password_expires_at)
+            self.assertNotEqual(user.password, created["temporary_password"])
+
+            invitation = db.query(ManagerInvitation).filter(
+                ManagerInvitation.id == created["id"]
+            ).first()
+            self.assertEqual(invitation.created_user_id, user.id)
+            self.assertIsNone(invitation.used_at)
+        finally:
+            db.close()
+
+        # The temporary password is never listed again.
         response = self.client.get(
             "/manager/invitations",
-            headers=headers,
+            headers=self.bearer_headers(1),
         )
         self.assertEqual(response.status_code, 200, response.text)
-
         listed = response.json()
-        self.assertTrue(
-            any(item["id"] == created["id"] for item in listed)
-        )
+        self.assertTrue(any(item["id"] == created["id"] for item in listed))
 
         for item in listed:
+            self.assertNotIn("temporary_password", item)
             self.assertNotIn("invitation_code", item)
             self.assertNotIn("code_hash", item)
 
-        # Cookie-authenticated mutations still require CSRF.
-        self.login_as(1, "/manager/dashboard-v2")
+    def test_temporary_passwords_are_unique_per_account(self):
+        first = self.create_manager_account()
+        second = self.create_manager_account()
+
+        self.assertNotEqual(
+            first["temporary_password"],
+            second["temporary_password"],
+        )
+
+    def test_manager_must_change_password_before_dashboard(self):
+        created = self.create_manager_account(
+            email=self.email("forced"),
+            full_name="Grace Hopper",
+        )
+        email = created["email"]
+        temporary_password = created["temporary_password"]
+
+        self.client.cookies.clear()
+
+        # API login is blocked until the password is changed.
         response = self.client.post(
-            "/manager/invitations",
-            json={"email": self.email("csrf"), "expires_in_days": 7},
+            "/auth/login",
+            json={"email": email, "password": temporary_password},
         )
         self.assertEqual(response.status_code, 403, response.text)
 
+        # Web login redirects to the profile page.
+        response = self.web_login(
+            email=email,
+            password=temporary_password,
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertEqual(response.headers["location"], "/profile")
+
+        # Dashboard access is redirected back to the profile page.
+        response = self.client.get(
+            "/manager/dashboard-v2",
+            follow_redirects=False,
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertEqual(response.headers["location"], "/profile")
+
+        # API access with a Bearer token is blocked until the change.
+        response = self.client.get(
+            "/projects/",
+            headers=self.bearer_headers(created["created_user_id"]),
+        )
+        self.assertEqual(response.status_code, 403, response.text)
+
+        profile = self.client.get("/profile")
+        self.assertEqual(profile.status_code, 200, profile.text)
+        self.assertIn("Grace Hopper", profile.text)
+        self.assertIn(email, profile.text)
+        self.assertIn("Manager", profile.text)
+        self.assertIn(
+            '<div class="profile-avatar" aria-hidden="true">G</div>',
+            profile.text,
+        )
+
+        response = self.change_password(
+            current_password=temporary_password,
+            new_password="ManagerPass123!",
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertIn("/manager/dashboard-v2", response.headers["location"])
+
+        dashboard = self.client.get("/manager/dashboard-v2")
+        self.assertEqual(dashboard.status_code, 200, dashboard.text)
+        self.assertIn("Grace Hopper", dashboard.text)
+        self.assertIn('<span class="avatar">G</span>', dashboard.text)
+
+        # The temporary password no longer works; the new one does.
+        self.client.cookies.clear()
+        response = self.web_login(
+            email=email,
+            password=temporary_password,
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertIn("error=invalid", response.headers["location"])
+
+        response = self.web_login(
+            email=email,
+            password="ManagerPass123!",
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertIn("/manager/dashboard-v2", response.headers["location"])
+
+    def test_password_change_rejects_weak_and_mismatched_passwords(self):
+        created = self.create_manager_account(
+            email=self.email("validation"),
+        )
+        self.client.cookies.clear()
+        response = self.web_login(
+            email=created["email"],
+            password=created["temporary_password"],
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+
+        response = self.change_password(
+            current_password=created["temporary_password"],
+            new_password="short1",
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertIn("error=weak", response.headers["location"])
+
+        response = self.change_password(
+            current_password=created["temporary_password"],
+            new_password="ManagerPass123!",
+            confirm_password="DifferentPass123!",
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertIn("error=mismatch", response.headers["location"])
+
+        response = self.change_password(
+            current_password="wrong-password",
+            new_password="ManagerPass123!",
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertIn("error=wrong_password", response.headers["location"])
+
+    def test_admin_can_reset_manager_password(self):
+        created = self.create_manager_account(
+            email=self.email("reset"),
+            full_name="Reset Manager",
+        )
+        self.finish_manager_setup(
+            email=created["email"],
+            temporary_password=created["temporary_password"],
+        )
+
+        self.client.cookies.clear()
+        response = self.client.post(
+            f"/manager/invitations/{created['id']}/reset-password",
+            headers=self.bearer_headers(1),
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+
+        reset = response.json()
+        self.assertTrue(reset["temporary_password"])
+        self.assertNotEqual(
+            reset["temporary_password"],
+            created["temporary_password"],
+        )
+        self.assertEqual(reset["status"], "pending")
+        self.assertNotIn("code_hash", reset)
+
+        db = SessionLocal()
+
+        try:
+            user = db.query(User).filter(User.id == created["created_user_id"]).first()
+            self.assertTrue(user.must_change_password)
+            self.assertTrue(user.is_active)
+            self.assertIsNotNone(user.temp_password_expires_at)
+        finally:
+            db.close()
+
+        # The old password and the previous temporary password both fail.
+        self.client.cookies.clear()
+        response = self.web_login(
+            email=created["email"],
+            password="ManagerPass123!",
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertIn("error=invalid", response.headers["location"])
+
+        response = self.web_login(
+            email=created["email"],
+            password=created["temporary_password"],
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertIn("error=invalid", response.headers["location"])
+
+        # The freshly reset temporary password works.
+        response = self.web_login(
+            email=created["email"],
+            password=reset["temporary_password"],
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertEqual(response.headers["location"], "/profile")
+
+    def test_revoking_pending_manager_deactivates_the_account(self):
+        created = self.create_manager_account(
+            email=self.email("revoked"),
+        )
+
+        self.client.cookies.clear()
         response = self.client.post(
             f"/manager/invitations/{created['id']}/revoke",
-            headers=headers,
+            headers=self.bearer_headers(1),
         )
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["status"], "revoked")
 
-        response = self.signup(
-            username=self.unique("revoked-by-admin"),
-            email=email,
-            registration_type="manager",
-            invitation_code=created["invitation_code"],
+        db = SessionLocal()
+
+        try:
+            user = db.query(User).filter(User.id == created["created_user_id"]).first()
+            self.assertFalse(user.is_active)
+        finally:
+            db.close()
+
+        self.client.cookies.clear()
+        response = self.web_login(
+            email=created["email"],
+            password=created["temporary_password"],
         )
-        self.assertEqual(response.status_code, 400, response.text)
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertIn("error=inactive", response.headers["location"])
+
+        # A reset re-enables a revoked account with a fresh password.
+        self.client.cookies.clear()
+        response = self.client.post(
+            f"/manager/invitations/{created['id']}/reset-password",
+            headers=self.bearer_headers(1),
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        reactivated = response.json()
+        self.assertEqual(reactivated["status"], "pending")
+
+        self.client.cookies.clear()
+        response = self.web_login(
+            email=created["email"],
+            password=reactivated["temporary_password"],
+        )
+        self.assertEqual(response.status_code, 303, response.text)
+        self.assertEqual(response.headers["location"], "/profile")
+
+        # An accepted invitation cannot be revoked.
+        accepted = self.create_manager_account(email=self.email("accepted"))
+        self.finish_manager_setup(
+            email=accepted["email"],
+            temporary_password=accepted["temporary_password"],
+        )
+
+        self.client.cookies.clear()
+        response = self.client.post(
+            f"/manager/invitations/{accepted['id']}/revoke",
+            headers=self.bearer_headers(1),
+        )
+        self.assertEqual(response.status_code, 409, response.text)
 
     def test_non_admin_manager_cannot_create_invitations(self):
-        email = self.email("new-manager")
-        _, code = self.create_invitation_record(email)
-        manager = self.signup_user(
-            prefix="new-manager",
-            registration_type="manager",
-            invitation_code=code,
-            email=email,
+        created = self.create_manager_account(
+            email=self.email("plain-manager"),
         )
-        self.assertFalse(manager["is_admin"])
+        manager_id = self.finish_manager_setup(
+            email=created["email"],
+            temporary_password=created["temporary_password"],
+        )
 
+        self.client.cookies.clear()
         response = self.client.post(
             "/manager/invitations",
             json={"email": self.email("blocked"), "expires_in_days": 7},
-            headers=self.bearer_headers(manager["id"]),
+            headers=self.bearer_headers(manager_id),
+        )
+        self.assertEqual(response.status_code, 403, response.text)
+
+        # The account-management panel is only rendered for administrators.
+        self.login_as(manager_id, "/manager/dashboard-v2")
+        dashboard = self.client.get("/manager/dashboard-v2")
+        self.assertEqual(dashboard.status_code, 200, dashboard.text)
+        self.assertNotIn('id="manager-invites"', dashboard.text)
+        self.assertNotIn("Manager accounts", dashboard.text)
+
+    def test_cookie_mutations_require_csrf(self):
+        self.login_as(1, "/manager/dashboard-v2")
+
+        response = self.client.post(
+            "/manager/invitations",
+            json={"email": self.email("csrf"), "expires_in_days": 7},
         )
         self.assertEqual(response.status_code, 403, response.text)
 
@@ -509,18 +685,18 @@ class ManagerRegistrationTests(unittest.TestCase):
     def test_two_managers_are_isolated(self):
         manager_a = 1
 
-        manager_b_email = self.email("manager-b")
-        _, manager_b_code = self.create_invitation_record(manager_b_email)
-        manager_b = self.signup_user(
-            prefix="manager-b",
-            registration_type="manager",
-            invitation_code=manager_b_code,
-            email=manager_b_email,
+        manager_b_created = self.create_manager_account(
+            email=self.email("manager-b"),
+        )
+        manager_b = self.finish_manager_setup(
+            email=manager_b_created["email"],
+            temporary_password=manager_b_created["temporary_password"],
         )
 
-        intern_a = self.signup_user(prefix="intern-a")
-        intern_b = self.signup_user(prefix="intern-b")
+        intern_a = self.signup_intern(prefix="intern-a")
+        intern_b = self.signup_intern(prefix="intern-b")
 
+        self.client.cookies.clear()
         response = self.client.patch(
             f"/users/{intern_a['id']}/assign-manager",
             headers=self.bearer_headers(manager_a),
@@ -529,7 +705,7 @@ class ManagerRegistrationTests(unittest.TestCase):
 
         response = self.client.patch(
             f"/users/{intern_b['id']}/assign-manager",
-            headers=self.bearer_headers(manager_b["id"]),
+            headers=self.bearer_headers(manager_b),
         )
         self.assertEqual(response.status_code, 200, response.text)
 
@@ -545,7 +721,7 @@ class ManagerRegistrationTests(unittest.TestCase):
         response = self.client.post(
             "/projects/",
             json={"name": self.unique("project-b")},
-            headers=self.bearer_headers(manager_b["id"]),
+            headers=self.bearer_headers(manager_b),
         )
         self.assertEqual(response.status_code, 201, response.text)
         project_b = response.json()["id"]
@@ -573,7 +749,7 @@ class ManagerRegistrationTests(unittest.TestCase):
                 "issue_type": "task",
                 "priority": "medium",
             },
-            headers=self.bearer_headers(manager_b["id"]),
+            headers=self.bearer_headers(manager_b),
         )
         self.assertEqual(response.status_code, 201, response.text)
         task_b = response.json()["id"]
@@ -588,7 +764,7 @@ class ManagerRegistrationTests(unittest.TestCase):
 
         response = self.client.get(
             f"/projects/{project_a}",
-            headers=self.bearer_headers(manager_b["id"]),
+            headers=self.bearer_headers(manager_b),
         )
         self.assertEqual(response.status_code, 404, response.text)
 
@@ -600,7 +776,7 @@ class ManagerRegistrationTests(unittest.TestCase):
 
         response = self.client.get(
             f"/projects/{project_a}/tasks/{task_a}",
-            headers=self.bearer_headers(manager_b["id"]),
+            headers=self.bearer_headers(manager_b),
         )
         self.assertEqual(response.status_code, 404, response.text)
 
@@ -612,7 +788,7 @@ class ManagerRegistrationTests(unittest.TestCase):
 
         response = self.client.get(
             f"/projects/{project_b}/tasks/{task_b}",
-            headers=self.bearer_headers(manager_b["id"]),
+            headers=self.bearer_headers(manager_b),
         )
         self.assertEqual(response.status_code, 200, response.text)
 
@@ -626,7 +802,7 @@ class ManagerRegistrationTests(unittest.TestCase):
         self.assertIn(intern_a["username"], dashboard_a.text)
         self.assertNotIn(intern_b["username"], dashboard_a.text)
 
-        self.login_as(manager_b["id"], "/manager/dashboard-v2")
+        self.login_as(manager_b, "/manager/dashboard-v2")
         response = self.client.get(f"/manager/tasks/{task_a}")
         self.assertEqual(response.status_code, 404, response.text)
 

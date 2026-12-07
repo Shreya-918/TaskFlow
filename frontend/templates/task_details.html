@@ -173,7 +173,7 @@
                     <span>Team</span>
                 </a>
 
-                <a class="nav-link" href="#settings">
+                <a class="nav-link" href="/profile">
                     {{ icon('settings') }}
                     <span>Settings</span>
                 </a>
@@ -189,9 +189,11 @@
             </div>
 
             <div class="sidebar-user">
-                <span class="avatar">{{ user.username[:2]|upper }}</span>
+                <a class="avatar" href="/profile" title="Open profile">{{ (user.full_name or user.username)[:1]|upper }}</a>
                 <div>
-                    <strong>{{ user.username }}</strong>
+                    <a class="sidebar-user__name" href="/profile">
+                        <strong>{{ user.full_name or user.username }}</strong>
+                    </a>
                     <span>Manager</span>
                 </div>
                 <form action="/logout" method="post">
@@ -228,13 +230,13 @@
 
                     {% include "partials/notification_bell.html" %}
 
-                    <div class="topbar-user">
-                        <span class="avatar">{{ user.username[:2]|upper }}</span>
+                    <a class="topbar-user" href="/profile" title="Open profile">
+                        <span class="avatar">{{ (user.full_name or user.username)[:1]|upper }}</span>
                         <div>
-                            <strong>{{ user.username }}</strong>
+                            <strong>{{ user.full_name or user.username }}</strong>
                             <span>Product Manager</span>
                         </div>
-                    </div>
+                    </a>
                 </div>
             </header>
 
@@ -705,7 +707,7 @@
                                         {% if task.assignee_name %}
                                             <span class="assignee-line">
                                                 <span class="avatar avatar--sm avatar--{{ (task.assigned_to or 0) % 4 + 1 }}">
-                                                    {{ task.assignee_name[:2]|upper }}
+                                                    {{ task.assignee_name[:1]|upper }}
                                                 </span>
                                                 {{ task.assignee_name }}
                                             </span>

@@ -14,10 +14,12 @@ from core.db import Base
 
 
 class ManagerInvitation(Base):
-    """A one-time, email-bound invitation for creating a manager account.
+    """Tracks a manager account created by a company administrator.
 
-    Only a SHA-256 hash of the invitation code is stored. The plaintext code
-    is returned exactly once when the invitation is created.
+    The administrator enters the manager's email address, and the backend
+    creates the account with a one-time temporary password. Only a hash of
+    that password is stored on the user. ``code_hash`` is retained as an
+    internal reference and is never exposed to clients.
     """
 
     __tablename__ = "manager_invitations"
@@ -48,6 +50,13 @@ class ManagerInvitation(Base):
     # NULL means the invitation was created through the server-side
     # bootstrap script rather than by an administrator.
     created_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True
+    )
+
+    # The manager account created for this invitation.
+    created_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
         index=True
@@ -84,6 +93,11 @@ class ManagerInvitation(Base):
     created_by = relationship(
         "User",
         foreign_keys=[created_by_id]
+    )
+
+    created_user = relationship(
+        "User",
+        foreign_keys=[created_user_id]
     )
 
     used_by = relationship(

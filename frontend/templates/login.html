@@ -29,6 +29,19 @@
                 </div>
             {% endif %}
 
+            {% if request.query_params.get("error") == "inactive" %}
+                <div class="alert alert-danger" role="alert">
+                    This account is inactive. Contact your administrator.
+                </div>
+            {% endif %}
+
+            {% if request.query_params.get("error") == "expired" %}
+                <div class="alert alert-danger" role="alert">
+                    Your temporary password has expired. Ask your administrator
+                    to reset it.
+                </div>
+            {% endif %}
+
             <form id="loginForm" action="/web/login" method="post">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 

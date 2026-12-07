@@ -22,6 +22,22 @@ bearer_scheme = HTTPBearer()
 optional_bearer_scheme = HTTPBearer(auto_error=False)
 
 
+def _require_active_user(user: User) -> None:
+    if not getattr(user, "is_active", True):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is inactive. Contact your administrator."
+        )
+
+
+def _require_password_changed(user: User) -> None:
+    if getattr(user, "must_change_password", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "A password change is required before using the dashboard."
+            )
+        )
 
 
 # Create JWT access token
@@ -87,6 +103,9 @@ def get_current_user(
             detail="User not found"
         )
 
+    _require_active_user(current_user)
+    _require_password_changed(current_user)
+
     return current_user
 
 #This dependency checks the user's current database role. A regular intern should receive 403 Forbidden when trying to use a manager-only endpoint.
@@ -96,6 +115,9 @@ def manager_required(
 ):
     # Fetch the current role from the database
     db.refresh(current_user)
+
+    _require_active_user(current_user)
+    _require_password_changed(current_user)
 
     if current_user.role != "manager":
         raise HTTPException(
@@ -138,6 +160,46 @@ def get_current_user_from_cookie(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found"
         )
+
+    _require_active_user(current_user)
+    _require_password_changed(current_user)
+
+    return current_user
+
+
+def get_current_user_from_cookie_allow_password_change(
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    """Cookie auth for the profile page while a password change is pending."""
+
+    token = request.cookies.get("access_token")
+
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated"
+        )
+
+    user_id = verify_access_token(token)
+
+    if user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token"
+        )
+
+    current_user = db.query(User).filter(
+        User.id == user_id
+    ).first()
+
+    if current_user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found"
+        )
+
+    _require_active_user(current_user)
 
     return current_user
 
@@ -186,6 +248,9 @@ def get_current_user_from_bearer_or_cookie(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found"
         )
+
+    _require_active_user(current_user)
+    _require_password_changed(current_user)
 
     return current_user
 

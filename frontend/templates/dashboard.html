@@ -78,7 +78,7 @@
                     {% if task.assignee_name %}
                         <span class="avatar avatar--sm avatar--{{ (task.assigned_to or 0) % 4 + 1 }}"
                               title="{{ task.assignee_name }}">
-                            {{ task.assignee_name[:2]|upper }}
+                            {{ task.assignee_name[:1]|upper }}
                         </span>
                     {% else %}
                         <span class="unassigned">Unassigned</span>
@@ -244,11 +244,11 @@
                 {% if user.is_admin %}
                     <a class="nav-link" href="#manager-invites">
                         {{ icon('sparkles') }}
-                        <span>Manager invites</span>
+                        <span>Manager accounts</span>
                     </a>
                 {% endif %}
 
-                <a class="nav-link" href="#settings">
+                <a class="nav-link" href="/profile">
                     {{ icon('settings') }}
                     <span>Settings</span>
                 </a>
@@ -265,9 +265,11 @@
             </div>
 
             <div class="sidebar-user">
-                <span class="avatar">{{ user.username[:2]|upper }}</span>
+                <a class="avatar" href="/profile" title="Open profile">{{ (user.full_name or user.username)[:1]|upper }}</a>
                 <div>
-                    <strong>{{ user.username }}</strong>
+                    <a class="sidebar-user__name" href="/profile">
+                        <strong>{{ user.full_name or user.username }}</strong>
+                    </a>
                     <span>Manager</span>
                 </div>
                 <form action="/logout" method="post">
@@ -308,13 +310,13 @@
 
                     {% include "partials/notification_bell.html" %}
 
-                    <div class="topbar-user">
-                        <span class="avatar">{{ user.username[:2]|upper }}</span>
+                    <a class="topbar-user" href="/profile" title="Open profile">
+                        <span class="avatar">{{ (user.full_name or user.username)[:1]|upper }}</span>
                         <div>
-                            <strong>{{ user.username }}</strong>
+                            <strong>{{ user.full_name or user.username }}</strong>
                             <span>Product Manager</span>
                         </div>
-                    </div>
+                    </a>
                 </div>
             </header>
 
@@ -533,7 +535,7 @@
                                                         {% if task.assignee_name %}
                                                             <span class="table-person">
                                                                 <span class="avatar avatar--sm avatar--{{ (task.assigned_to or 0) % 4 + 1 }}">
-                                                                    {{ task.assignee_name[:2]|upper }}
+                                                                    {{ task.assignee_name[:1]|upper }}
                                                                 </span>
                                                                 {{ task.assignee_name }}
                                                             </span>
@@ -814,7 +816,7 @@
                                 {% for intern in interns[:5] %}
                                     <div class="member-row">
                                         <span class="avatar avatar--{{ loop.index0 % 4 + 1 }}">
-                                            {{ intern.username[:2]|upper }}
+                                            {{ (intern.full_name or intern.username)[:1]|upper }}
                                         </span>
                                         <div>
                                             <strong>{{ intern.username }}</strong>
@@ -838,8 +840,8 @@
                             <section class="panel invite-panel" id="manager-invites">
                                 <div class="panel-head">
                                     <div>
-                                        <h3>Manager invitations</h3>
-                                        <p>Invite a verified manager to TaskFlow.</p>
+                                        <h3>Manager accounts</h3>
+                                        <p>Create a manager account and share a temporary password.</p>
                                     </div>
                                     <span class="panel-count" id="invitationCount">0</span>
                                 </div>
@@ -853,7 +855,14 @@
                                     </div>
 
                                     <div class="field">
-                                        <label for="inviteDays">Expires in (days)</label>
+                                        <label for="inviteName">Full name</label>
+                                        <input type="text" id="inviteName"
+                                               placeholder="Manager name"
+                                               maxlength="120" autocomplete="off">
+                                    </div>
+
+                                    <div class="field">
+                                        <label for="inviteDays">Temporary password expires in (days)</label>
                                         <input type="number" id="inviteDays"
                                                min="1" max="90" value="7" required>
                                     </div>
@@ -862,24 +871,36 @@
 
                                     <button type="submit" class="btn btn-primary btn-block"
                                             id="invitationSubmitBtn">
-                                        Create invitation
+                                        Create manager account
                                     </button>
                                 </form>
 
-                                <div class="invite-code-result" id="invitationCodeResult" hidden>
-                                    <strong>Invitation code — shown once</strong>
-                                    <p>Send this code to the manager. It will not be displayed again.</p>
-                                    <div class="invite-code-row">
-                                        <code id="invitationCodeValue"></code>
-                                        <button type="button" class="btn btn-ghost"
-                                                id="copyInvitationCode">
-                                            Copy
-                                        </button>
+                                <div class="invite-code-result" id="invitationResult" hidden>
+                                    <strong>Temporary password — shown once</strong>
+                                    <p>
+                                        Share this password with the manager. They
+                                        will be asked to choose a new password on
+                                        first login.
+                                    </p>
+                                    <div class="invite-credential">
+                                        <span>Email</span>
+                                        <code id="invitationEmailValue"></code>
                                     </div>
+                                    <div class="invite-credential">
+                                        <span>Temporary password</span>
+                                        <div class="invite-code-row">
+                                            <code id="invitationTempPassword"></code>
+                                            <button type="button" class="btn btn-ghost"
+                                                    id="copyInvitationPassword">
+                                                Copy
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <p class="invite-expiry" id="invitationExpiry"></p>
                                 </div>
 
                                 <div class="invite-list" id="invitationList">
-                                    <p class="invite-empty">Loading invitations...</p>
+                                    <p class="invite-empty">Loading manager accounts...</p>
                                 </div>
                             </section>
                         {% endif %}

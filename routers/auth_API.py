@@ -6,11 +6,6 @@ from sqlalchemy.orm import Session
 from core.db import get_db
 from core.jwt_helper import create_access_token
 from core.security import hash_password, verify_password
-from manager_invitation_service import (
-    InvitationError,
-    consume_invitation,
-    validate_invitation,
-)
 from models.user_model import User
 from schemas.user_pydantic import LoginRequest, UserCreate, UserResponse
 
@@ -47,58 +42,19 @@ def signup(
             detail="An account with this username or email already exists."
         )
 
-    # Hash before taking the invitation row lock so the lock is held briefly.
-    hashed_password = hash_password(user.password)
-
-    role = "intern"
-    invitation = None
-
-    if user.registration_type == "manager":
-        if not user.invitation_code or not user.invitation_code.strip():
-            raise HTTPException(
-                status_code=400,
-                detail="A manager invitation code is required."
-            )
-
-        try:
-            invitation = validate_invitation(
-                db,
-                user.invitation_code,
-                email,
-            )
-        except InvitationError as exc:
-            raise HTTPException(
-                status_code=exc.status_code,
-                detail=exc.message
-            )
-
-        role = "manager"
-
-    elif user.invitation_code:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "Invitation codes are only accepted for manager "
-                "registration."
-            )
-        )
-
     new_user = User(
         username=username,
         email=email,
-        password=hashed_password,
-        role=role,
+        password=hash_password(user.password),
+        role="intern",
         is_admin=False,
+        is_active=True,
+        must_change_password=False,
     )
 
     db.add(new_user)
 
     try:
-        db.flush()
-
-        if invitation is not None:
-            consume_invitation(db, invitation, new_user.id)
-
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -106,9 +62,6 @@ def signup(
             status_code=409,
             detail="An account with this username or email already exists."
         )
-    except Exception:
-        db.rollback()
-        raise
 
     db.refresh(new_user)
 
@@ -139,6 +92,21 @@ def login(
         raise HTTPException(
             status_code=401,
             detail="Invalid email or password"
+        )
+
+    if not existing_user.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="This account is inactive. Contact your administrator."
+        )
+
+    if existing_user.must_change_password:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "A password change is required. Sign in through the web "
+                "login page and choose a new password."
+            )
         )
 
     access_token = create_access_token(

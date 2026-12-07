@@ -14,12 +14,17 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from core.csrf import get_csrf_token, require_csrf, validate_csrf
 from core.db import get_db
-from core.jwt_helper import create_access_token, get_current_user_from_cookie
-from core.security import verify_password
+from core.jwt_helper import (
+    create_access_token,
+    get_current_user_from_cookie,
+    get_current_user_from_cookie_allow_password_change,
+)
+from core.security import hash_password, verify_password
 from core.task_history import record_task_history
 from core.uploads import (
     MAX_UPLOAD_BYTES,
@@ -27,12 +32,17 @@ from core.uploads import (
     resolve_storage_path,
     save_upload,
 )
+from manager_invitation_service import (
+    mark_invitation_accepted,
+    validate_password_strength,
+)
 from notification_service import (
     notify_changes_requested,
     notify_manager_task_submitted,
     notify_task_approved,
     notify_task_assigned,
 )
+from models.manager_invitation_model import ManagerInvitation
 from models.project_model import Project
 from models.task_attachment_model import TaskAttachment
 from models.task_history_model import TaskHistory
@@ -76,7 +86,11 @@ def web_login(
 ):
     validate_csrf(request, csrf_token)
 
-    user = db.query(User).filter(User.email == email).first()
+    email = (email or "").strip().lower()
+
+    user = db.query(User).filter(
+        func.lower(User.email) == email
+    ).first()
 
     if user is None or not verify_password(password, user.password):
         return RedirectResponse(
@@ -84,14 +98,49 @@ def web_login(
             status_code=303
         )
 
-    access_token = create_access_token(
-        data={"sub": str(user.id)}
+    if not user.is_active:
+        return RedirectResponse(
+            url="/login?error=inactive",
+            status_code=303
+        )
+
+    now = datetime.now(timezone.utc)
+
+    if (
+        user.must_change_password
+        and user.temp_password_expires_at is not None
+        and user.temp_password_expires_at <= now
+    ):
+        return RedirectResponse(
+            url="/login?error=expired",
+            status_code=303
+        )
+
+    redirect_url = "/profile" if user.must_change_password else _dashboard_url(
+        user
     )
 
     response = RedirectResponse(
-        url="/manager/dashboard-v2" if user.role == "manager"
-        else "/intern/dashboard",
+        url=redirect_url,
         status_code=303
+    )
+
+    _set_session_cookie(response, user)
+
+    return response
+
+
+def _dashboard_url(user: User) -> str:
+    return (
+        "/manager/dashboard-v2"
+        if user.role == "manager"
+        else "/intern/dashboard"
+    )
+
+
+def _set_session_cookie(response, user: User) -> None:
+    access_token = create_access_token(
+        data={"sub": str(user.id)}
     )
 
     response.set_cookie(
@@ -104,7 +153,167 @@ def web_login(
         path="/"
     )
 
+
+_PROFILE_ERROR_MESSAGES = {
+    "wrong_password": "Current password is incorrect.",
+    "mismatch": "The new passwords do not match.",
+    "weak": (
+        "Choose a password with at least 10 characters, including a letter "
+        "and a number."
+    ),
+    "same": "Choose a new password that is different from your current one.",
+    "expired": (
+        "Your temporary password has expired. Ask your administrator to "
+        "reset it."
+    ),
+    "inactive": "This account is inactive.",
+    "missing": "Complete all password fields.",
+}
+
+
+@router.get("/profile")
+def profile_page(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        get_current_user_from_cookie_allow_password_change
+    )
+):
+    invitation = (
+        db.query(ManagerInvitation)
+        .filter(ManagerInvitation.created_user_id == current_user.id)
+        .order_by(ManagerInvitation.id.desc())
+        .first()
+    )
+
+    display_name = current_user.full_name or current_user.username
+    initial = (display_name or "?")[:1].upper()
+    role_label = "Manager" if current_user.role == "manager" else "Intern"
+
+    return templates.TemplateResponse(
+        request=request,
+        name="profile.html",
+        context={
+            "user": current_user,
+            "display_name": display_name,
+            "initial": initial,
+            "role_label": role_label,
+            "manager": current_user.manager,
+            "invitation": invitation,
+            "error": _PROFILE_ERROR_MESSAGES.get(
+                request.query_params.get("error")
+            ),
+            "success": (
+                "Password updated successfully."
+                if request.query_params.get("success") == "password_changed"
+                else None
+            ),
+            "dashboard_url": _dashboard_url(current_user),
+            "must_change_password": current_user.must_change_password,
+            "temp_password_expires_at": current_user.temp_password_expires_at,
+            "csrf_token": get_csrf_token(request),
+        }
+    )
+
+
+@router.get("/settings")
+def settings_page():
+    return RedirectResponse(url="/profile", status_code=303)
+
+
+@router.post("/web/profile/change-password")
+def change_password_web(
+    request: Request,
+    current_password: str = Form(...),
+    new_password: str = Form(...),
+    confirm_password: str = Form(...),
+    csrf_token: str = Form(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        get_current_user_from_cookie_allow_password_change
+    )
+):
+    validate_csrf(request, csrf_token)
+
+    if not current_user.is_active:
+        return RedirectResponse(
+            url="/login?error=inactive",
+            status_code=303
+        )
+
+    if not verify_password(current_password, current_user.password):
+        return RedirectResponse(
+            url="/profile?error=wrong_password",
+            status_code=303
+        )
+
+    now = datetime.now(timezone.utc)
+
+    if (
+        current_user.must_change_password
+        and current_user.temp_password_expires_at is not None
+        and current_user.temp_password_expires_at <= now
+    ):
+        return RedirectResponse(
+            url="/profile?error=expired",
+            status_code=303
+        )
+
+    if not new_password or not confirm_password:
+        return RedirectResponse(
+            url="/profile?error=missing",
+            status_code=303
+        )
+
+    if new_password != confirm_password:
+        return RedirectResponse(
+            url="/profile?error=mismatch",
+            status_code=303
+        )
+
+    if verify_password(new_password, current_user.password):
+        return RedirectResponse(
+            url="/profile?error=same",
+            status_code=303
+        )
+
+    strength_error = validate_password_strength(
+        new_password,
+        email=current_user.email,
+        username=current_user.username,
+    )
+
+    if strength_error is not None:
+        return RedirectResponse(
+            url="/profile?error=weak",
+            status_code=303
+        )
+
+    current_user.password = hash_password(new_password)
+    current_user.must_change_password = False
+    current_user.temp_password_expires_at = None
+    current_user.last_password_change_at = now
+
+    mark_invitation_accepted(db, current_user)
+
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        return RedirectResponse(
+            url="/profile?error=weak",
+            status_code=303
+        )
+
+    response = RedirectResponse(
+        url=f"{_dashboard_url(current_user)}?password_changed=1",
+        status_code=303
+    )
+
+    _set_session_cookie(response, current_user)
+
     return response
+
 
 @router.get("/intern/dashboard")
 def intern_dashboard(

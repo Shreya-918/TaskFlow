@@ -144,7 +144,7 @@
                     <span>Team</span>
                 </a>
 
-                <a class="nav-link" href="#settings">
+                <a class="nav-link" href="/profile">
                     {{ icon('settings') }}
                     <span>Settings</span>
                 </a>
@@ -161,9 +161,11 @@
             </div>
 
             <div class="sidebar-user">
-                <span class="avatar">{{ user.username[:2]|upper }}</span>
+                <a class="avatar" href="/profile" title="Open profile">{{ (user.full_name or user.username)[:1]|upper }}</a>
                 <div>
-                    <strong>{{ user.username }}</strong>
+                    <a class="sidebar-user__name" href="/profile">
+                        <strong>{{ user.full_name or user.username }}</strong>
+                    </a>
                     <span>Manager</span>
                 </div>
                 <form action="/logout" method="post">
@@ -209,13 +211,13 @@
                         {{ icon('bell') }}
                     </button>
 
-                    <div class="topbar-user">
-                        <span class="avatar">{{ user.username[:2]|upper }}</span>
+                    <a class="topbar-user" href="/profile" title="Open profile">
+                        <span class="avatar">{{ (user.full_name or user.username)[:1]|upper }}</span>
                         <div>
-                            <strong>{{ user.username }}</strong>
+                            <strong>{{ user.full_name or user.username }}</strong>
                             <span>Product Manager</span>
                         </div>
-                    </div>
+                    </a>
                 </div>
             </header>
 
@@ -349,7 +351,7 @@
                                         {% for intern in item.interns %}
                                             <span class="intern-chip" title="{{ intern.username }}">
                                                 <span class="avatar avatar--sm avatar--{{ loop.index0 % 4 + 1 }}">
-                                                    {{ intern.username[:2]|upper }}
+                                                    {{ (intern.full_name or intern.username)[:1]|upper }}
                                                 </span>
                                                 <span>{{ intern.username }}</span>
                                             </span>

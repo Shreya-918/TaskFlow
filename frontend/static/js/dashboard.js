@@ -589,17 +589,19 @@
     });
 
     /* ----------------------------------------------------------------------
-       Manager invitations (company administrators only)
+       Manager accounts (company administrators only)
        ---------------------------------------------------------------------- */
 
     const invitationForm = document.getElementById("invitationForm");
     const invitationList = document.getElementById("invitationList");
     const invitationCount = document.getElementById("invitationCount");
-    const invitationCodeResult = document.getElementById("invitationCodeResult");
-    const invitationCodeValue = document.getElementById("invitationCodeValue");
+    const invitationResult = document.getElementById("invitationResult");
+    const invitationEmailValue = document.getElementById("invitationEmailValue");
+    const invitationTempPassword = document.getElementById("invitationTempPassword");
+    const invitationExpiry = document.getElementById("invitationExpiry");
     const invitationFormError = document.getElementById("invitationFormError");
     const invitationSubmitBtn = document.getElementById("invitationSubmitBtn");
-    const copyInvitationCode = document.getElementById("copyInvitationCode");
+    const copyInvitationPassword = document.getElementById("copyInvitationPassword");
 
     function setInvitationError(message) {
         if (!invitationFormError) {
@@ -630,6 +632,30 @@
         });
     }
 
+    function showTemporaryPassword(data) {
+        if (!invitationResult) {
+            return;
+        }
+
+        if (invitationEmailValue) {
+            invitationEmailValue.textContent = data.email || "";
+        }
+
+        if (invitationTempPassword) {
+            invitationTempPassword.textContent =
+                data.temporary_password || "";
+        }
+
+        if (invitationExpiry) {
+            const expires = formatInvitationDate(data.expires_at);
+            invitationExpiry.textContent = expires
+                ? "Expires " + expires
+                : "";
+        }
+
+        invitationResult.hidden = false;
+    }
+
     function renderInvitations(items) {
         if (!invitationList) {
             return;
@@ -644,7 +670,7 @@
         if (!items.length) {
             const empty = document.createElement("p");
             empty.className = "invite-empty";
-            empty.textContent = "No manager invitations yet.";
+            empty.textContent = "No manager accounts yet.";
             invitationList.appendChild(empty);
             return;
         }
@@ -656,24 +682,39 @@
             const info = document.createElement("div");
             info.className = "invite-row__info";
 
-            const email = document.createElement("strong");
-            email.textContent = invitation.email;
+            const name = document.createElement("strong");
+            name.textContent = invitation.full_name || invitation.email;
 
             const meta = document.createElement("span");
             meta.textContent =
+                invitation.email +
+                " · " +
                 invitation.status +
                 " · expires " +
                 formatInvitationDate(invitation.expires_at);
 
-            info.appendChild(email);
+            info.appendChild(name);
             info.appendChild(meta);
+
+            const actions = document.createElement("div");
+            actions.className = "invite-actions";
 
             const badge = document.createElement("span");
             badge.className = "invite-status invite-status--" + invitation.status;
             badge.textContent = invitation.status;
 
-            row.appendChild(info);
-            row.appendChild(badge);
+            actions.appendChild(badge);
+
+            const reset = document.createElement("button");
+            reset.type = "button";
+            reset.className = "invite-reset";
+            reset.textContent = invitation.status === "revoked"
+                ? "Reactivate"
+                : "Reset password";
+            reset.addEventListener("click", function () {
+                resetInvitation(invitation.id, reset);
+            });
+            actions.appendChild(reset);
 
             if (invitation.status === "pending") {
                 const revoke = document.createElement("button");
@@ -683,8 +724,11 @@
                 revoke.addEventListener("click", function () {
                     revokeInvitation(invitation.id, revoke);
                 });
-                row.appendChild(revoke);
+                actions.appendChild(revoke);
             }
+
+            row.appendChild(info);
+            row.appendChild(actions);
 
             invitationList.appendChild(row);
         });
@@ -709,7 +753,7 @@
 
             if (!response.ok) {
                 throw new Error(
-                    parseError(data, "Could not load invitations.")
+                    parseError(data, "Could not load manager accounts.")
                 );
             }
 
@@ -720,7 +764,7 @@
             const empty = document.createElement("p");
             empty.className = "invite-empty";
             empty.textContent =
-                error.message || "Could not load invitations.";
+                error.message || "Could not load manager accounts.";
             invitationList.appendChild(empty);
         }
     }
@@ -757,12 +801,56 @@
                 );
             }
 
-            showToast("Invitation revoked.");
+            showToast("Manager account revoked.");
             loadInvitations();
         } catch (error) {
             button.disabled = false;
             button.textContent = "Revoke";
             showToast(error.message || "Could not revoke invitation.");
+        }
+    }
+
+    async function resetInvitation(invitationId, button) {
+        const originalLabel = button.textContent;
+
+        button.disabled = true;
+        button.textContent = "Resetting...";
+
+        try {
+            const response = await fetch(
+                "/manager/invitations/" +
+                    encodeURIComponent(invitationId) +
+                    "/reset-password",
+                {
+                    method: "POST",
+                    headers: {
+                        "X-CSRF-Token": getCsrfToken()
+                    },
+                    credentials: "same-origin"
+                }
+            );
+
+            let data = null;
+
+            try {
+                data = await response.json();
+            } catch (error) {
+                data = null;
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    parseError(data, "Could not reset the password.")
+                );
+            }
+
+            showTemporaryPassword(data);
+            showToast("New temporary password generated.");
+            loadInvitations();
+        } catch (error) {
+            button.disabled = false;
+            button.textContent = originalLabel;
+            showToast(error.message || "Could not reset the password.");
         }
     }
 
@@ -773,13 +861,15 @@
             event.preventDefault();
             setInvitationError("");
 
-            if (invitationCodeResult) {
-                invitationCodeResult.hidden = true;
+            if (invitationResult) {
+                invitationResult.hidden = true;
             }
 
             const emailField = document.getElementById("inviteEmail");
+            const nameField = document.getElementById("inviteName");
             const daysField = document.getElementById("inviteDays");
             const email = emailField.value.trim();
+            const fullName = nameField ? nameField.value.trim() : "";
             const days = Number(daysField.value) || 7;
 
             if (!email) {
@@ -803,6 +893,7 @@
                     credentials: "same-origin",
                     body: JSON.stringify({
                         email: email,
+                        full_name: fullName || null,
                         expires_in_days: days
                     })
                 });
@@ -817,25 +908,20 @@
 
                 if (!response.ok) {
                     throw new Error(
-                        parseError(data, "Could not create invitation.")
+                        parseError(data, "Could not create manager account.")
                     );
                 }
 
-                if (invitationCodeValue) {
-                    invitationCodeValue.textContent = data.invitation_code;
-                }
-
-                if (invitationCodeResult) {
-                    invitationCodeResult.hidden = false;
-                }
-
+                showTemporaryPassword(data);
                 invitationForm.reset();
                 daysField.value = "7";
-                showToast("Invitation created. Copy the code now.");
+                showToast(
+                    "Manager account created. Share the temporary password."
+                );
                 loadInvitations();
             } catch (error) {
                 setInvitationError(
-                    error.message || "Could not create invitation."
+                    error.message || "Could not create manager account."
                 );
             } finally {
                 invitationSubmitBtn.disabled = false;
@@ -844,20 +930,20 @@
         });
     }
 
-    if (copyInvitationCode && invitationCodeValue) {
-        copyInvitationCode.addEventListener("click", async function () {
-            const code = invitationCodeValue.textContent.trim();
+    if (copyInvitationPassword && invitationTempPassword) {
+        copyInvitationPassword.addEventListener("click", async function () {
+            const password = invitationTempPassword.textContent.trim();
 
-            if (!code) {
+            if (!password) {
                 return;
             }
 
             try {
-                await navigator.clipboard.writeText(code);
-                showToast("Invitation code copied.");
+                await navigator.clipboard.writeText(password);
+                showToast("Temporary password copied.");
             } catch (error) {
                 showToast(
-                    "Could not copy automatically. Select the code and copy it."
+                    "Could not copy automatically. Select the password and copy it."
                 );
             }
         });
@@ -869,4 +955,12 @@
     window.TaskFlow.openModal = openModal;
     window.TaskFlow.closeModal = closeModal;
     window.TaskFlow.csrfToken = getCsrfToken;
+
+    if (
+        new URLSearchParams(window.location.search).get(
+            "password_changed"
+        ) === "1"
+    ) {
+        showToast("Password updated successfully.");
+    }
 })();

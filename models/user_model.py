@@ -1,5 +1,15 @@
 
-from sqlalchemy import Boolean, String, Integer, ForeignKey, false
+from datetime import datetime
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    String,
+    Integer,
+    ForeignKey,
+    false,
+    true,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.db import Base
@@ -18,6 +28,12 @@ class User(Base):
         String(50),
         unique=True,
         nullable=False
+    )
+
+    # Display name shown on the profile page and avatar.
+    full_name: Mapped[str | None] = mapped_column(
+        String(120),
+        nullable=True
     )
 
     email: Mapped[str] = mapped_column(
@@ -46,6 +62,34 @@ class User(Base):
         nullable=False,
         default=False,
         server_default=false()
+    )
+
+    # Deactivated accounts cannot sign in. Administrators can revoke a
+    # pending invitation or suspend an account later.
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=true()
+    )
+
+    # Managers created from an invitation start with a temporary password.
+    # They must choose a new password before using the dashboard.
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false()
+    )
+
+    temp_password_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    last_password_change_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
     )
 
     # Links an intern to their manager

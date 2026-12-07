@@ -315,6 +315,20 @@ svg {
     font-weight: 700;
 }
 
+.sidebar-user__name {
+    display: block;
+    overflow: hidden;
+    color: inherit;
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sidebar-user__name:hover {
+    color: inherit;
+    text-decoration: none;
+}
+
 .sidebar-user span {
     color: var(--muted);
     font-size: 10.5px;
@@ -484,6 +498,13 @@ svg {
     align-items: center;
     gap: 10px;
     padding-left: 6px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.topbar-user:hover {
+    color: inherit;
+    text-decoration: none;
 }
 
 .topbar-user strong,
@@ -514,6 +535,7 @@ svg {
     font-size: 12px;
     font-weight: 800;
     letter-spacing: 0.3px;
+    text-decoration: none;
     box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.22);
 }
 
@@ -2889,6 +2911,11 @@ a.notification-message:hover {
     background: var(--success-soft);
 }
 
+.invite-status--accepted {
+    color: #148d6a;
+    background: var(--success-soft);
+}
+
 .invite-status--expired {
     color: #9a4b12;
     background: #fff4e8;
@@ -2911,6 +2938,34 @@ a.notification-message:hover {
     cursor: pointer;
 }
 
+.invite-reset {
+    flex: none;
+    padding: 4px 6px;
+    color: #4b3cc4;
+    background: transparent;
+    border: 0;
+    border-radius: 5px;
+    font-size: 9px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.invite-reset:hover {
+    background: #eeebff;
+}
+
+.invite-reset:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.invite-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+}
+
 .invite-revoke:hover {
     background: #f7e9e9;
 }
@@ -2925,4 +2980,24 @@ a.notification-message:hover {
     color: var(--muted);
     font-size: 10px;
     line-height: 1.5;
+}
+
+.invite-credential {
+    margin-bottom: 8px;
+}
+
+.invite-credential > span {
+    display: block;
+    margin-bottom: 3px;
+    color: #2f6b59;
+    font-size: 8.5px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
+.invite-expiry {
+    margin: 4px 0 0;
+    color: #2f6b59;
+    font-size: 9px;
 }
