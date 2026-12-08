@@ -16,6 +16,8 @@
 
 <body>
 
+    {% from "partials/avatar.html" import avatar with context %}
+
     {% macro icon(name) -%}
         <svg class="icon" aria-hidden="true"><use href="#i-{{ name }}"></use></svg>
     {%- endmacro %}
@@ -161,7 +163,7 @@
             </div>
 
             <div class="sidebar-user">
-                <a class="avatar" href="/profile" title="Open profile">{{ (user.full_name or user.username)[:1]|upper }}</a>
+                {{ avatar(user, href='/profile', title='Open profile') }}
                 <div>
                     <a class="sidebar-user__name" href="/profile">
                         <strong>{{ user.full_name or user.username }}</strong>
@@ -212,7 +214,7 @@
                     </button>
 
                     <a class="topbar-user" href="/profile" title="Open profile">
-                        <span class="avatar">{{ (user.full_name or user.username)[:1]|upper }}</span>
+                        {{ avatar(user) }}
                         <div>
                             <strong>{{ user.full_name or user.username }}</strong>
                             <span>Product Manager</span>
@@ -350,9 +352,7 @@
                                     <div class="intern-list">
                                         {% for intern in item.interns %}
                                             <span class="intern-chip" title="{{ intern.username }}">
-                                                <span class="avatar avatar--sm avatar--{{ loop.index0 % 4 + 1 }}">
-                                                    {{ (intern.full_name or intern.username)[:1]|upper }}
-                                                </span>
+                                                {{ avatar(intern, size='sm', color_index=loop.index0 % 4 + 1) }}
                                                 <span>{{ intern.username }}</span>
                                             </span>
                                         {% endfor %}

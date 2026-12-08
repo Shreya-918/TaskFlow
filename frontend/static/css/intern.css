@@ -174,8 +174,8 @@
     min-width: 0;
 }
 
-.intern-manager-strip strong,
-.intern-manager-strip span {
+.intern-manager-strip > div strong,
+.intern-manager-strip > div span {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -187,7 +187,7 @@
     font-weight: 800;
 }
 
-.intern-manager-strip span {
+.intern-manager-strip > div span {
     color: var(--muted);
     font-size: 9.5px;
 }

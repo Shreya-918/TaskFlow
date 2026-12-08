@@ -325,7 +325,18 @@
             const issueType = document.getElementById("taskType").value;
             const priority = document.getElementById("taskPriority").value;
             const dueDate = document.getElementById("taskDueDate").value;
-            const assignedTo = document.getElementById("taskAssignee").value;
+            const assigneeField = document.getElementById("taskAssignee");
+            const assignedToIds = assigneeField && assigneeField.multiple
+                ? Array.from(assigneeField.selectedOptions)
+                    .map(function (option) {
+                        return Number(option.value);
+                    })
+                    .filter(function (value) {
+                        return Number.isInteger(value) && value > 0;
+                    })
+                : (assigneeField && assigneeField.value
+                    ? [Number(assigneeField.value)]
+                    : []);
 
             if (taskFormError) {
                 taskFormError.hidden = true;
@@ -343,7 +354,7 @@
                 issue_type: issueType,
                 priority: priority,
                 due_date: dueDate || null,
-                assigned_to: assignedTo ? Number(assignedTo) : null
+                assigned_to_ids: assignedToIds.length ? assignedToIds : null
             };
 
             if (taskSubmitBtn) {
@@ -948,6 +959,98 @@
             }
         });
     }
+
+    /* ----------------------------------------------------------------------
+       Team assignment
+       ---------------------------------------------------------------------- */
+
+    const assignInternList = document.getElementById("assignInternList");
+    const assignInternSearch = document.getElementById("assignInternSearch");
+    const teamFormError = document.getElementById("teamFormError");
+
+    function setTeamError(message) {
+        if (!teamFormError) {
+            return;
+        }
+
+        teamFormError.textContent = message || "";
+        teamFormError.hidden = !message;
+    }
+
+    if (assignInternSearch && assignInternList) {
+        assignInternSearch.addEventListener("input", function () {
+            const query = assignInternSearch.value.trim().toLowerCase();
+
+            assignInternList
+                .querySelectorAll("[data-intern-row]")
+                .forEach(function (row) {
+                    const haystack = (row.dataset.search || "").toLowerCase();
+                    row.hidden = query !== "" && !haystack.includes(query);
+                });
+        });
+    }
+
+    document.addEventListener("click", async function (event) {
+        const button = event.target.closest("[data-assign-intern]");
+
+        if (!button) {
+            return;
+        }
+
+        event.preventDefault();
+        setTeamError("");
+
+        const internId = button.dataset.assignIntern;
+        const row = button.closest(".assign-intern-row");
+        const originalLabel = button.textContent.trim();
+
+        button.disabled = true;
+        button.textContent = "Assigning...";
+
+        try {
+            const response = await fetch("/web/team/assign-intern", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRF-Token": getCsrfToken()
+                },
+                credentials: "same-origin",
+                body: JSON.stringify({
+                    intern_id: Number(internId)
+                })
+            });
+
+            let data = null;
+
+            try {
+                data = await response.json();
+            } catch (error) {
+                data = null;
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    parseError(data, "Could not assign this intern.")
+                );
+            }
+
+            button.textContent = "Assigned";
+
+            if (row) {
+                row.classList.add("is-assigned");
+            }
+
+            showToast("Intern added to your team.");
+
+            window.setTimeout(function () {
+                window.location.reload();
+            }, 450);
+        } catch (error) {
+            button.disabled = false;
+            button.textContent = originalLabel;
+            setTeamError(error.message || "Could not assign this intern.");
+        }
+    });
 
     // Shared toast helper for page-specific scripts.
     window.TaskFlow = window.TaskFlow || {};

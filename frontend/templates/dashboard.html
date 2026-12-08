@@ -15,6 +15,8 @@
 
 <body>
 
+    {% from "partials/avatar.html" import avatar with context %}
+
     {% set status_labels = {
         'pending': 'To do',
         'in_progress': 'In progress',
@@ -76,10 +78,7 @@
 
                 <span class="task-card__people">
                     {% if task.assignee_name %}
-                        <span class="avatar avatar--sm avatar--{{ (task.assigned_to or 0) % 4 + 1 }}"
-                              title="{{ task.assignee_name }}">
-                            {{ task.assignee_name[:1]|upper }}
-                        </span>
+                        {{ avatar(task.assignee, name=task.assignee_name, size='sm', title=task.assignee_name) }}
                     {% else %}
                         <span class="unassigned">Unassigned</span>
                     {% endif %}
@@ -265,7 +264,7 @@
             </div>
 
             <div class="sidebar-user">
-                <a class="avatar" href="/profile" title="Open profile">{{ (user.full_name or user.username)[:1]|upper }}</a>
+                {{ avatar(user, href='/profile', title='Open profile') }}
                 <div>
                     <a class="sidebar-user__name" href="/profile">
                         <strong>{{ user.full_name or user.username }}</strong>
@@ -311,7 +310,7 @@
                     {% include "partials/notification_bell.html" %}
 
                     <a class="topbar-user" href="/profile" title="Open profile">
-                        <span class="avatar">{{ (user.full_name or user.username)[:1]|upper }}</span>
+                        {{ avatar(user) }}
                         <div>
                             <strong>{{ user.full_name or user.username }}</strong>
                             <span>Product Manager</span>
@@ -529,14 +528,15 @@
                                                             {{ task.title }}
                                                         </a>
                                                         <span>{{ task.issue_key or ('TF-' ~ task.id) }}</span>
+                                                        {% if task.task_group_id %}
+                                                            <span class="task-group-badge">Group</span>
+                                                        {% endif %}
                                                     </td>
 
                                                     <td>
                                                         {% if task.assignee_name %}
                                                             <span class="table-person">
-                                                                <span class="avatar avatar--sm avatar--{{ (task.assigned_to or 0) % 4 + 1 }}">
-                                                                    {{ task.assignee_name[:1]|upper }}
-                                                                </span>
+                                                                {{ avatar(task.assignee, name=task.assignee_name, size='sm') }}
                                                                 {{ task.assignee_name }}
                                                             </span>
                                                         {% else %}
@@ -809,15 +809,20 @@
                                     <h3>Your team</h3>
                                     <p>{{ total_interns }} intern{{ '' if total_interns == 1 else 's' }} reporting to you</p>
                                 </div>
-                                <span class="panel-count">{{ total_interns }}</span>
+                                <div class="team-panel__actions">
+                                    <span class="panel-count">{{ total_interns }}</span>
+                                    <button type="button" class="btn btn-ghost btn-sm"
+                                            data-open-modal="teamModal">
+                                        {{ icon('plus') }}
+                                        Add intern
+                                    </button>
+                                </div>
                             </div>
 
                             <div class="member-list">
                                 {% for intern in interns[:5] %}
                                     <div class="member-row">
-                                        <span class="avatar avatar--{{ loop.index0 % 4 + 1 }}">
-                                            {{ (intern.full_name or intern.username)[:1]|upper }}
-                                        </span>
+                                        {{ avatar(intern, color_index=loop.index0 % 4 + 1) }}
                                         <div>
                                             <strong>{{ intern.username }}</strong>
                                             <span>Intern</span>
@@ -994,13 +999,20 @@
 
                     <div class="field">
                         <label for="taskAssignee">Assign to</label>
-                        <select id="taskAssignee" name="assigned_to">
-                            <option value="">Leave unassigned</option>
+                        <select id="taskAssignee" name="assigned_to_ids"
+                                multiple size="4">
                             {% for intern in interns %}
-                                <option value="{{ intern.id }}">{{ intern.username }}</option>
+                                <option value="{{ intern.id }}">
+                                    {{ intern.full_name or intern.username }}
+                                </option>
+                            {% else %}
+                                <option value="" disabled>No interns yet</option>
                             {% endfor %}
                         </select>
-                        <p class="field-hint">Only interns reporting to you can be assigned.</p>
+                        <p class="field-hint">
+                            Select one or more interns. Hold Ctrl (or Cmd) to
+                            choose multiple. Each intern gets their own task.
+                        </p>
                     </div>
 
                     <div class="form-error" id="taskFormError" hidden></div>
@@ -1066,6 +1078,69 @@
                     <button type="submit" class="btn btn-primary">Create project</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Add intern modal -->
+    <div class="modal" id="teamModal" aria-hidden="true">
+        <div class="modal-backdrop" data-close-modal></div>
+
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="teamModalTitle">
+            <div class="modal-head">
+                <div>
+                    <p class="eyebrow">Your team</p>
+                    <h2 id="teamModalTitle">Add an intern</h2>
+                </div>
+
+                <button type="button" class="icon-btn" data-close-modal aria-label="Close">
+                    {{ icon('close') }}
+                </button>
+            </div>
+
+            <div class="modal-body">
+                <p class="field-hint">
+                    Choose an intern who signed up and has not been assigned to
+                    a manager yet. Interns keep their own account and password.
+                </p>
+
+                <label class="search-field team-search">
+                    <span class="sr-only">Search interns</span>
+                    {{ icon('search') }}
+                    <input type="search" id="assignInternSearch"
+                           placeholder="Search by name, username or email">
+                </label>
+
+                <div class="assign-intern-list" id="assignInternList">
+                    {% for intern in assignable_interns %}
+                        <div class="assign-intern-row" data-intern-row
+                             data-search="{{ intern.username }} {{ intern.email }} {{ intern.full_name or '' }}">
+                            {{ avatar(intern, size='sm') }}
+                            <div class="assign-intern-info">
+                                <strong>{{ intern.full_name or intern.username }}</strong>
+                                <span>{{ intern.username }} · {{ intern.email }}</span>
+                            </div>
+                            <button type="button" class="btn btn-primary btn-sm"
+                                    data-assign-intern="{{ intern.id }}">
+                                Assign
+                            </button>
+                        </div>
+                    {% else %}
+                        <div class="empty-state">
+                            {{ icon('users') }}
+                            <strong>No unassigned interns</strong>
+                            <span>New interns will appear here after they sign up.</span>
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <div class="form-error" id="teamFormError" hidden></div>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-ghost" data-close-modal>
+                        Done
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 

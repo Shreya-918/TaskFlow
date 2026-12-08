@@ -16,6 +16,8 @@
 
 <body>
 
+    {% from "partials/avatar.html" import avatar with context %}
+
     {% set priority_labels = {
         'highest': 'Highest',
         'high': 'High',
@@ -78,10 +80,7 @@
                 {% endif %}
 
                 <span class="task-card__people">
-                    <span class="avatar avatar--sm avatar--{{ (task.assigned_to or 0) % 4 + 1 }}"
-                          title="{{ task.assignee_name or 'You' }}">
-                        {{ (task.assignee_name or 'Me')[:1]|upper }}
-                    </span>
+                    {{ avatar(task.assignee, name=task.assignee_name or 'Me', size='sm', title=task.assignee_name or 'You') }}
                 </span>
             </div>
 
@@ -286,7 +285,7 @@
             </div>
 
             <div class="sidebar-user">
-                <a class="avatar" href="/profile" title="Open profile">{{ (user.full_name or user.username)[:1]|upper }}</a>
+                {{ avatar(user, href='/profile', title='Open profile') }}
                 <div>
                     <a class="sidebar-user__name" href="/profile">
                         <strong>{{ user.full_name or user.username }}</strong>
@@ -333,7 +332,7 @@
                     {% include "partials/notification_bell.html" %}
 
                     <a class="topbar-user" href="/profile" title="Open profile">
-                        <span class="avatar">{{ (user.full_name or user.username)[:1]|upper }}</span>
+                        {{ avatar(user) }}
                         <div>
                             <strong>{{ user.full_name or user.username }}</strong>
                             <span>Intern</span>
@@ -616,9 +615,7 @@
 
                             {% if manager %}
                                 <div class="intern-manager-strip">
-                                    <span class="avatar avatar--sm">
-                                        {{ (manager.full_name or manager.username)[:1]|upper }}
-                                    </span>
+                                    {{ avatar(manager, size='sm') }}
                                     <div>
                                         <strong>{{ manager.username }}</strong>
                                         <span>Your manager</span>

@@ -1,0 +1,17 @@
+{% macro avatar(person=None, name=None, size='', color_index=None, href=None, title=None, extra_class='') -%}
+    {%- set display = name or ((person.full_name or person.username) if person else '') -%}
+    {%- set color_class = (' avatar--' ~ color_index) if color_index is not none else '' -%}
+    {%- set classes = 'avatar' ~ (' avatar--' ~ size if size else '') ~ color_class ~ (' ' ~ extra_class if extra_class else '') -%}
+    {%- if href -%}
+        <a class="{{ classes }}" href="{{ href }}" title="{{ title or display or 'Profile' }}">
+    {%- else -%}
+        <span class="{{ classes }}"{% if title %} title="{{ title }}"{% endif %}>
+    {%- endif -%}
+        {%- if person and person.avatar_path -%}
+            <img src="/users/{{ person.id }}/avatar?v={{ person.avatar_path }}"
+                 alt="{{ display or 'Profile photo' }}" loading="lazy">
+        {%- else -%}
+            {{ display[:1]|upper if display else '?' }}
+        {%- endif -%}
+    {%- if href -%}</a>{%- else -%}</span>{%- endif -%}
+{%- endmacro %}

@@ -1,6 +1,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status, Body
 from sqlalchemy.orm import Session
+import uuid
 
 from core.jwt_helper import get_current_user, get_db, manager_required
 from core.task_history import record_task_history
@@ -81,75 +82,114 @@ def create_task(
             detail="Project not found"
         )
 
-    # 2. Validate the assignee, if provided
-    assignee = None
+    # 2. Validate the assignees, if provided
+    assignee_ids = []
 
-    if task_data.assigned_to is not None:
-        assignee = db.query(User).filter(
-            User.id == task_data.assigned_to
-        ).first()
+    if task_data.assigned_to_ids:
+        for raw_id in task_data.assigned_to_ids:
+            try:
+                intern_id = int(raw_id)
+            except (TypeError, ValueError):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Choose valid interns to assign",
+                )
 
-        if assignee is None:
+            if intern_id not in assignee_ids:
+                assignee_ids.append(intern_id)
+    elif task_data.assigned_to is not None:
+        assignee_ids = [task_data.assigned_to]
+
+    assignees = []
+
+    if assignee_ids:
+        users = db.query(User).filter(
+            User.id.in_(assignee_ids)
+        ).all()
+        users_by_id = {user.id: user for user in users}
+
+        if any(intern_id not in users_by_id for intern_id in assignee_ids):
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Assigned user not found"
+                detail="One or more assigned users were not found"
             )
 
-        if assignee.role != "intern":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tasks can only be assigned to interns"
-            )
+        for intern_id in assignee_ids:
+            assignee = users_by_id[intern_id]
 
-        if assignee.manager_id != current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You can assign tasks only to your own interns"
-            )
+            if assignee.role != "intern":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Tasks can only be assigned to interns"
+                )
 
-    # 3. Create the task with its new Jira-like fields
-    new_task = Task(
-        title=task_data.title,
-        description=task_data.description,
-        expected_deliverables=task_data.expected_deliverables,
-        project_id=project.id,
-        assigned_to=assignee.id if assignee else None,
-        issue_type=task_data.issue_type,
-        priority=task_data.priority,
-        due_date=task_data.due_date
-    )
+            if not assignee.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Tasks cannot be assigned to inactive interns"
+                )
 
-    # 4. Get the generated database ID before creating the issue key
+            if assignee.manager_id != current_user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You can assign tasks only to your own interns"
+                )
+
+            assignees.append(assignee)
+    else:
+        assignees = [None]
+
+    task_group_id = uuid.uuid4().hex if len(assignees) > 1 else None
+    created_tasks = []
+
+    # 3. Create one task per intern (or a single unassigned task)
     try:
-        db.add(new_task)
-        db.flush()
+        for assignee in assignees:
+            new_task = Task(
+                title=task_data.title,
+                description=task_data.description,
+                expected_deliverables=task_data.expected_deliverables,
+                project_id=project.id,
+                assigned_to=assignee.id if assignee else None,
+                task_group_id=task_group_id,
+                issue_type=task_data.issue_type,
+                priority=task_data.priority,
+                due_date=task_data.due_date
+            )
 
-        new_task.issue_key = f"TF-{new_task.id}"
+            db.add(new_task)
+            db.flush()
 
-        record_task_history(
-            db=db,
-            task=new_task,
-            user=current_user,
-            action="created",
-            from_status=None,
-            to_status="pending",
-            note=(
-                f"Task assigned to {assignee.username}."
-                if assignee else None
-            ),
-        )
+            new_task.issue_key = f"TF-{new_task.id}"
 
-        if assignee is not None:
-            notify_task_assigned(db, new_task, assignee)
+            record_task_history(
+                db=db,
+                task=new_task,
+                user=current_user,
+                action="created",
+                from_status=None,
+                to_status="pending",
+                note=(
+                    f"Task assigned to {assignee.username}."
+                    if assignee else None
+                ),
+            )
+
+            if assignee is not None:
+                notify_task_assigned(db, new_task, assignee)
+
+            created_tasks.append(new_task)
 
         db.commit()
-        db.refresh(new_task)
+
+        for created_task in created_tasks:
+            db.refresh(created_task)
 
     except Exception:
         db.rollback()
         raise
 
-    return new_task
+    return created_tasks[0]
 
 
 

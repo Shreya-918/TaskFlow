@@ -64,6 +64,12 @@ class Task(Base):
         ForeignKey("users.id"), nullable=True
     )
 
+    # Tasks created for several interns in one action share a group id so the
+    # manager dashboard can label them as part of the same assignment.
+    task_group_id: Mapped[str | None] = mapped_column(
+        String(36), nullable=True, index=True
+    )
+
     # Intern submission for manager review
     submission_text: Mapped[str | None] = mapped_column(
         Text,

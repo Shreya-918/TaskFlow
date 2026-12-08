@@ -14,6 +14,7 @@ class TaskCreate(BaseModel):
     description: str | None = Field(default=None, max_length=500)
     expected_deliverables: str | None = Field(default=None, max_length=2000)
     assigned_to: int | None = Field(default=None, gt=0)
+    assigned_to_ids: list[int] | None = Field(default=None, max_length=100)
 
     issue_type: IssueType = "task"
     priority: Priority = "medium"
@@ -44,6 +45,7 @@ class TaskResponse(BaseModel):
     project_id: int
     assigned_to: int | None = None
     assignee_name: str | None = None
+    task_group_id: str | None = None
 
     issue_type: str
     priority: str

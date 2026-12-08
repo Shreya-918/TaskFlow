@@ -17,6 +17,8 @@
 
 <body>
 
+    {% from "partials/avatar.html" import avatar with context %}
+
     {% set status_labels = {
         'pending': 'To do',
         'in_progress': 'In progress',
@@ -189,7 +191,7 @@
             </nav>
 
             <div class="sidebar-user">
-                <a class="avatar" href="/profile" title="Open profile">{{ (user.full_name or user.username)[:1]|upper }}</a>
+                {{ avatar(user, href='/profile', title='Open profile') }}
                 <div>
                     <a class="sidebar-user__name" href="/profile">
                         <strong>{{ user.full_name or user.username }}</strong>
@@ -231,7 +233,7 @@
                     {% include "partials/notification_bell.html" %}
 
                     <a class="topbar-user" href="/profile" title="Open profile">
-                        <span class="avatar">{{ (user.full_name or user.username)[:1]|upper }}</span>
+                        {{ avatar(user) }}
                         <div>
                             <strong>{{ user.full_name or user.username }}</strong>
                             <span>Intern</span>

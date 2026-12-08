@@ -1,6 +1,7 @@
 
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlparse
+import uuid
 
 from fastapi import (
     APIRouter,
@@ -17,6 +18,12 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from core.avatars import (
+    MAX_AVATAR_BYTES,
+    delete_avatar,
+    resolve_avatar_path,
+    save_avatar,
+)
 from core.csrf import get_csrf_token, require_csrf, validate_csrf
 from core.db import get_db
 from core.jwt_helper import (
@@ -26,6 +33,7 @@ from core.jwt_helper import (
 )
 from core.security import hash_password, verify_password
 from core.task_history import record_task_history
+from core.team import assign_intern_to_manager, get_assignable_interns
 from core.uploads import (
     MAX_UPLOAD_BYTES,
     delete_stored_file,
@@ -168,7 +176,129 @@ _PROFILE_ERROR_MESSAGES = {
     ),
     "inactive": "This account is inactive.",
     "missing": "Complete all password fields.",
+    "profile_updated": "Profile updated successfully.",
+    "password_changed": "Password updated successfully.",
+    "name_too_long": "Your display name must be 120 characters or fewer.",
+    "bio_too_long": "Your bio must be 500 characters or fewer.",
+    "skills_too_long": "Your skills list must be 500 characters or fewer.",
+    "photo_invalid": (
+        "Choose a PNG, JPG or JPEG photo. The file must match its type."
+    ),
+    "photo_too_large": "Profile photos must be 2 MB or smaller.",
+    "profile_update_failed": "Could not save your profile. Please try again.",
 }
+
+
+def _build_profile_summary(db: Session, user: User) -> dict:
+    """Collect the project / activity summary shown on the profile page."""
+
+    status_counts = {
+        "pending": 0,
+        "in_progress": 0,
+        "in_review": 0,
+        "completed": 0,
+    }
+
+    if user.role == "manager":
+        owned_projects = db.query(Project).filter(
+            Project.owner_id == user.id
+        ).order_by(Project.name).all()
+
+        tasks = db.query(Task).join(
+            Project, Task.project_id == Project.id
+        ).filter(
+            Project.owner_id == user.id
+        ).order_by(Task.id.desc()).all()
+
+        team_size = db.query(func.count(User.id)).filter(
+            User.manager_id == user.id,
+            User.role == "intern",
+        ).scalar() or 0
+
+        reviews_count = db.query(func.count(TaskReview.id)).filter(
+            TaskReview.reviewer_id == user.id
+        ).scalar() or 0
+
+        submissions_count = 0
+        project_list = owned_projects
+    else:
+        owned_projects = []
+        tasks = db.query(Task).filter(
+            Task.assigned_to == user.id
+        ).order_by(Task.id.desc()).all()
+
+        team_size = 0
+
+        submissions_count = db.query(func.count(TaskSubmission.id)).filter(
+            TaskSubmission.intern_id == user.id
+        ).scalar() or 0
+
+        task_ids = [task.id for task in tasks]
+
+        reviews_count = (
+            db.query(func.count(TaskReview.id)).filter(
+                TaskReview.task_id.in_(task_ids)
+            ).scalar() or 0
+            if task_ids else 0
+        )
+
+        project_map = {
+            task.project.id: task.project
+            for task in tasks
+            if task.project is not None
+        }
+        project_list = sorted(
+            project_map.values(),
+            key=lambda project: project.name.lower(),
+        )
+
+    for task in tasks:
+        status_key = task.status if task.status in status_counts else "pending"
+        status_counts[status_key] += 1
+
+    project_cards = []
+
+    for project in project_list:
+        project_tasks = [
+            task for task in tasks if task.project_id == project.id
+        ]
+        completed = sum(
+            1 for task in project_tasks if task.status == "completed"
+        )
+
+        project_cards.append({
+            "project": project,
+            "total_tasks": len(project_tasks),
+            "completed_tasks": completed,
+            "progress": (
+                round(completed / len(project_tasks) * 100)
+                if project_tasks else 0
+            ),
+        })
+
+    task_ids = [task.id for task in tasks]
+    history = []
+
+    if task_ids:
+        history = db.query(TaskHistory).filter(
+            TaskHistory.task_id.in_(task_ids)
+        ).order_by(
+            TaskHistory.created_at.desc(),
+            TaskHistory.id.desc(),
+        ).limit(12).all()
+
+    return {
+        "is_manager": user.role == "manager",
+        "projects": project_cards,
+        "total_projects": len(project_cards),
+        "total_tasks": len(tasks),
+        "status_counts": status_counts,
+        "submissions": submissions_count,
+        "reviews": reviews_count,
+        "team_size": team_size,
+        "history": history,
+        "recent_tasks": tasks[:6],
+    }
 
 
 @router.get("/profile")
@@ -190,6 +320,12 @@ def profile_page(
     initial = (display_name or "?")[:1].upper()
     role_label = "Manager" if current_user.role == "manager" else "Intern"
 
+    skills_list = [
+        item.strip()
+        for item in (current_user.skills or "").split(",")
+        if item.strip()
+    ]
+
     return templates.TemplateResponse(
         request=request,
         name="profile.html",
@@ -200,13 +336,13 @@ def profile_page(
             "role_label": role_label,
             "manager": current_user.manager,
             "invitation": invitation,
+            "summary": _build_profile_summary(db, current_user),
+            "skills_list": skills_list,
             "error": _PROFILE_ERROR_MESSAGES.get(
                 request.query_params.get("error")
             ),
-            "success": (
-                "Password updated successfully."
-                if request.query_params.get("success") == "password_changed"
-                else None
+            "success": _PROFILE_ERROR_MESSAGES.get(
+                request.query_params.get("success")
             ),
             "dashboard_url": _dashboard_url(current_user),
             "must_change_password": current_user.must_change_password,
@@ -219,6 +355,102 @@ def profile_page(
 @router.get("/settings")
 def settings_page():
     return RedirectResponse(url="/profile", status_code=303)
+
+
+@router.post("/web/profile/update")
+async def update_profile_web(
+    request: Request,
+    full_name: str = Form(""),
+    bio: str = Form(""),
+    skills: str = Form(""),
+    remove_photo: str | None = Form(None),
+    avatar: UploadFile | None = File(None),
+    csrf_token: str = Form(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        get_current_user_from_cookie_allow_password_change
+    )
+):
+    validate_csrf(request, csrf_token)
+
+    if not current_user.is_active:
+        return RedirectResponse(
+            url="/login?error=inactive",
+            status_code=303
+        )
+
+    full_name = (full_name or "").strip()
+    bio = (bio or "").strip()
+    skills = (skills or "").strip()
+
+    if len(full_name) > 120:
+        return RedirectResponse(
+            url="/profile?error=name_too_long",
+            status_code=303
+        )
+
+    if len(bio) > 500:
+        return RedirectResponse(
+            url="/profile?error=bio_too_long",
+            status_code=303
+        )
+
+    if len(skills) > 500:
+        return RedirectResponse(
+            url="/profile?error=skills_too_long",
+            status_code=303
+        )
+
+    old_avatar = current_user.avatar_path
+    new_avatar = None
+    remove_photo = bool(remove_photo)
+
+    if avatar is not None and avatar.filename:
+        data = await avatar.read(MAX_AVATAR_BYTES + 1)
+
+        if len(data) > MAX_AVATAR_BYTES:
+            return RedirectResponse(
+                url="/profile?error=photo_too_large",
+                status_code=303
+            )
+
+        try:
+            saved = save_avatar(current_user.id, avatar.filename, data)
+        except ValueError:
+            return RedirectResponse(
+                url="/profile?error=photo_invalid",
+                status_code=303
+            )
+
+        new_avatar = saved["storage_path"]
+        current_user.avatar_path = new_avatar
+    elif remove_photo:
+        current_user.avatar_path = None
+
+    current_user.full_name = full_name or None
+    current_user.bio = bio or None
+    current_user.skills = skills or None
+
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+
+        if new_avatar:
+            delete_avatar(new_avatar)
+
+        return RedirectResponse(
+            url="/profile?error=profile_update_failed",
+            status_code=303
+        )
+
+    if new_avatar or remove_photo:
+        delete_avatar(old_avatar)
+
+    return RedirectResponse(
+        url="/profile?success=profile_updated",
+        status_code=303
+    )
 
 
 @router.post("/web/profile/change-password")
@@ -728,6 +960,8 @@ def manager_dashboard_v2(
         User.role == "intern"
     ).order_by(User.username).all()
 
+    assignable_interns = get_assignable_interns(db)
+
     status_counts = {
         "pending": 0,
         "in_progress": 0,
@@ -840,6 +1074,7 @@ def manager_dashboard_v2(
             "projects": projects,
             "tasks": tasks,
             "interns": interns,
+            "assignable_interns": assignable_interns,
             "intern_task_counts": intern_task_counts,
             "status_counts": status_counts,
             "tasks_by_status": tasks_by_status,
@@ -860,6 +1095,60 @@ def manager_dashboard_v2(
             "csrf_token": get_csrf_token(request),
         }
     )
+
+
+@router.get("/web/team/assignable-interns")
+def assignable_interns_json(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_from_cookie),
+):
+    if current_user.role != "manager":
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. Managers only."
+        )
+
+    return [
+        {
+            "id": intern.id,
+            "username": intern.username,
+            "full_name": intern.full_name,
+            "email": intern.email,
+            "has_avatar": bool(intern.avatar_path),
+        }
+        for intern in get_assignable_interns(db)
+    ]
+
+
+@router.post("/web/team/assign-intern")
+def assign_intern_web(
+    payload: dict = Body(...),
+    csrf: None = Depends(require_csrf),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_from_cookie),
+):
+    if current_user.role != "manager":
+        raise HTTPException(
+            status_code=403,
+            detail="Access denied. Managers only."
+        )
+
+    try:
+        intern_id = int(payload.get("intern_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=400,
+            detail="Choose an intern to assign.",
+        )
+
+    intern = assign_intern_to_manager(db, intern_id, current_user)
+
+    return {
+        "message": "Intern assigned successfully.",
+        "intern_id": intern.id,
+        "intern_username": intern.username,
+        "manager_id": current_user.id,
+    }
 
 
 @router.get("/manager/tasks/{task_id}")
@@ -939,72 +1228,131 @@ def create_task_web(
             detail="Project not found."
         )
 
-    assignee = None
+    assignee_ids = []
 
-    if task_data.assigned_to is not None:
-        assignee = db.query(User).filter(
-            User.id == task_data.assigned_to
-        ).first()
+    if task_data.assigned_to_ids:
+        for raw_id in task_data.assigned_to_ids:
+            try:
+                intern_id = int(raw_id)
+            except (TypeError, ValueError):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Choose valid interns to assign.",
+                )
 
-        if assignee is None:
+            if intern_id not in assignee_ids:
+                assignee_ids.append(intern_id)
+    elif task_data.assigned_to is not None:
+        assignee_ids = [task_data.assigned_to]
+
+    assignees = []
+
+    if assignee_ids:
+        users = db.query(User).filter(
+            User.id.in_(assignee_ids)
+        ).all()
+        users_by_id = {user.id: user for user in users}
+
+        missing_ids = [
+            intern_id for intern_id in assignee_ids
+            if intern_id not in users_by_id
+        ]
+
+        if missing_ids:
             raise HTTPException(
                 status_code=404,
-                detail="Assigned user not found."
+                detail="One or more assigned users were not found."
             )
 
-        if assignee.role != "intern":
-            raise HTTPException(
-                status_code=400,
-                detail="Tasks can only be assigned to interns."
-            )
+        for intern_id in assignee_ids:
+            assignee = users_by_id[intern_id]
 
-        if assignee.manager_id != current_user.id:
-            raise HTTPException(
-                status_code=403,
-                detail="You can assign tasks only to your own interns."
-            )
+            if assignee.role != "intern":
+                raise HTTPException(
+                    status_code=400,
+                    detail="Tasks can only be assigned to interns."
+                )
 
-    new_task = Task(
-        title=task_data.title,
-        description=task_data.description,
-        expected_deliverables=task_data.expected_deliverables,
-        project_id=project.id,
-        assigned_to=assignee.id if assignee else None,
-        issue_type=task_data.issue_type,
-        priority=task_data.priority,
-        due_date=task_data.due_date,
-    )
+            if not assignee.is_active:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Tasks cannot be assigned to inactive interns."
+                )
+
+            if assignee.manager_id != current_user.id:
+                raise HTTPException(
+                    status_code=403,
+                    detail="You can assign tasks only to your own interns."
+                )
+
+            assignees.append(assignee)
+    else:
+        assignees = [None]
+
+    # A single assignment keeps its original semantics. When several interns
+    # are chosen, one task copy is created per intern and the copies share a
+    # group id so the manager can see they belong together.
+    task_group_id = uuid.uuid4().hex if len(assignees) > 1 else None
+    created_tasks = []
 
     try:
-        db.add(new_task)
-        db.flush()
+        for assignee in assignees:
+            new_task = Task(
+                title=task_data.title,
+                description=task_data.description,
+                expected_deliverables=task_data.expected_deliverables,
+                project_id=project.id,
+                assigned_to=assignee.id if assignee else None,
+                task_group_id=task_group_id,
+                issue_type=task_data.issue_type,
+                priority=task_data.priority,
+                due_date=task_data.due_date,
+            )
 
-        new_task.issue_key = f"TF-{new_task.id}"
+            db.add(new_task)
+            db.flush()
 
-        record_task_history(
-            db=db,
-            task=new_task,
-            user=current_user,
-            action="created",
-            from_status=None,
-            to_status="pending",
-            note=f"Task assigned to {assignee.username}." if assignee else None,
-        )
+            new_task.issue_key = f"TF-{new_task.id}"
 
-        if assignee is not None:
-            notify_task_assigned(db, new_task, assignee)
+            record_task_history(
+                db=db,
+                task=new_task,
+                user=current_user,
+                action="created",
+                from_status=None,
+                to_status="pending",
+                note=(
+                    f"Task assigned to {assignee.username}."
+                    if assignee else None
+                ),
+            )
+
+            if assignee is not None:
+                notify_task_assigned(db, new_task, assignee)
+
+            created_tasks.append(new_task)
 
         db.commit()
-        db.refresh(new_task)
+
+        for created_task in created_tasks:
+            db.refresh(created_task)
     except Exception:
         db.rollback()
         raise
 
+    first_task = created_tasks[0]
+
     return {
-        "id": new_task.id,
-        "issue_key": new_task.issue_key,
-        "title": new_task.title,
-        "message": "Task created successfully.",
+        "id": first_task.id,
+        "issue_key": first_task.issue_key,
+        "title": first_task.title,
+        "task_ids": [task.id for task in created_tasks],
+        "created_count": len(created_tasks),
+        "message": (
+            f"Task created for {len(created_tasks)} interns."
+            if len(created_tasks) > 1
+            else "Task created successfully."
+        ),
     }
 
 

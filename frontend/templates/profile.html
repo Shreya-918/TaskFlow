@@ -52,7 +52,7 @@
 
         <section class="profile-card">
             <div class="profile-identity">
-                <div class="profile-avatar" aria-hidden="true">{{ initial }}</div>
+                <div class="profile-avatar" aria-hidden="true">{% if user.avatar_path %}<img src="/users/{{ user.id }}/avatar?v={{ user.avatar_path }}" alt="{{ display_name }} profile photo">{% else %}{{ initial }}{% endif %}</div>
 
                 <div class="profile-identity__text">
                     <h1>{{ display_name }}</h1>
@@ -68,10 +68,236 @@
                 </div>
             </div>
 
+            <div class="profile-meta-grid">
+                <div>
+                    <span>Username</span>
+                    <strong>{{ user.username }}</strong>
+                </div>
+                <div>
+                    <span>Joined</span>
+                    <strong>
+                        {{ user.joined_at.strftime('%b %d, %Y') if user.joined_at else '—' }}
+                    </strong>
+                </div>
+                <div>
+                    <span>Role</span>
+                    <strong>{{ role_label }}</strong>
+                </div>
+                {% if manager %}
+                    <div>
+                        <span>Manager</span>
+                        <strong>{{ manager.full_name or manager.username }}</strong>
+                    </div>
+                {% endif %}
+            </div>
+
             <hr>
 
             <div class="profile-section">
-                <h2>Change password</h2>
+                <h2>Edit profile</h2>
+                <p class="profile-hint">
+                    Update your display name, profile photo, bio and skills.
+                    Your email, username and role stay read-only.
+                </p>
+
+                <form action="/web/profile/update" method="post"
+                      enctype="multipart/form-data" class="profile-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                    <div class="mb-3">
+                        <label for="fullName" class="form-label">Full name</label>
+                        <input type="text" id="fullName" name="full_name"
+                               class="form-control" maxlength="120"
+                               value="{{ user.full_name or '' }}"
+                               placeholder="Your display name">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="profileBio" class="form-label">
+                            Bio / headline
+                        </label>
+                        <textarea id="profileBio" name="bio"
+                                  class="form-control" maxlength="500"
+                                  rows="3"
+                                  placeholder="A short line about what you work on">{{ user.bio or '' }}</textarea>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="profileSkills" class="form-label">
+                            Skills
+                        </label>
+                        <input type="text" id="profileSkills" name="skills"
+                               class="form-control" maxlength="500"
+                               value="{{ user.skills or '' }}"
+                               placeholder="Python, SQL, UI design">
+                        <div class="form-text">
+                            Separate skills with commas. They appear on your
+                            profile summary.
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="profilePhoto" class="form-label">
+                            Profile photo
+                        </label>
+
+                        {% if user.avatar_path %}
+                            <div class="profile-photo-current">
+                                <div class="profile-avatar profile-avatar--sm" aria-hidden="true">
+                                    <img src="/users/{{ user.id }}/avatar?v={{ user.avatar_path }}"
+                                         alt="{{ display_name }} profile photo">
+                                </div>
+                                <label class="profile-remove-photo">
+                                    <input type="checkbox" name="remove_photo" value="1">
+                                    Remove current photo
+                                </label>
+                            </div>
+                        {% endif %}
+
+                        <input type="file" id="profilePhoto" name="avatar"
+                               class="form-control"
+                               accept="image/png,image/jpeg">
+                        <div class="form-text">
+                            PNG, JPG or JPEG, up to 2 MB. Leave empty to keep
+                            your current photo.
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">
+                        Save profile
+                    </button>
+                </form>
+            </div>
+
+            <hr>
+
+            <div class="profile-section">
+                <h2>Activity &amp; learning summary</h2>
+                <p class="profile-hint">
+                    A snapshot of the projects, tasks and skills tied to your
+                    TaskFlow account.
+                </p>
+
+                <div class="profile-stats">
+                    <div>
+                        <span>Projects</span>
+                        <strong>{{ summary.total_projects }}</strong>
+                    </div>
+                    <div>
+                        <span>Tasks</span>
+                        <strong>{{ summary.total_tasks }}</strong>
+                    </div>
+                    <div>
+                        <span>Completed</span>
+                        <strong>{{ summary.status_counts.completed }}</strong>
+                    </div>
+                    <div>
+                        <span>In progress</span>
+                        <strong>{{ summary.status_counts.in_progress }}</strong>
+                    </div>
+                    {% if summary.is_manager %}
+                        <div>
+                            <span>Team</span>
+                            <strong>{{ summary.team_size }}</strong>
+                        </div>
+                        <div>
+                            <span>Reviews</span>
+                            <strong>{{ summary.reviews }}</strong>
+                        </div>
+                    {% else %}
+                        <div>
+                            <span>Submissions</span>
+                            <strong>{{ summary.submissions }}</strong>
+                        </div>
+                        <div>
+                            <span>Reviews</span>
+                            <strong>{{ summary.reviews }}</strong>
+                        </div>
+                    {% endif %}
+                </div>
+
+                {% if skills_list %}
+                    <h3 class="profile-subhead">Skills</h3>
+                    <div class="profile-skills">
+                        {% for skill in skills_list %}
+                            <span class="profile-skill">{{ skill }}</span>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                {% if summary.projects %}
+                    <h3 class="profile-subhead">Projects</h3>
+                    <div class="profile-projects">
+                        {% for item in summary.projects %}
+                            <div class="profile-project">
+                                <div class="profile-project__top">
+                                    <strong>{{ item.project.name }}</strong>
+                                    <span>
+                                        {{ item.completed_tasks }}/{{ item.total_tasks }}
+                                        task{{ '' if item.total_tasks == 1 else 's' }}
+                                    </span>
+                                </div>
+                                <div class="profile-progress">
+                                    <span style="width: {{ item.progress }}%"></span>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                {% if summary.recent_tasks %}
+                    <h3 class="profile-subhead">Recent tasks</h3>
+                    <ul class="profile-tasks">
+                        {% for task in summary.recent_tasks %}
+                            <li>
+                                <span class="profile-task-key">
+                                    {{ task.issue_key or ('TF-' ~ task.id) }}
+                                </span>
+                                <strong>{{ task.title }}</strong>
+                                <span class="profile-task-status">
+                                    {{ task.status|replace('_', ' ')|capitalize }}
+                                </span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+
+                {% if summary.history %}
+                    <h3 class="profile-subhead">Recent activity</h3>
+                    <ul class="profile-activity">
+                        {% for event in summary.history %}
+                            <li>
+                                <span class="profile-activity__dot"></span>
+                                <div>
+                                    <strong>
+                                        {{ event.action|replace('_', ' ')|capitalize }}
+                                    </strong>
+                                    {% if event.task %}
+                                        · {{ event.task.issue_key or ('TF-' ~ event.task.id) }}
+                                        {{ event.task.title }}
+                                    {% endif %}
+                                    {% if event.note %}
+                                        <span>{{ event.note }}</span>
+                                    {% endif %}
+                                    <time>
+                                        {{ event.created_at.strftime('%b %d, %Y %H:%M') }}
+                                    </time>
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="profile-empty">
+                        Activity will appear here as tasks move through the
+                        workflow.
+                    </p>
+                {% endif %}
+            </div>
+
+            <hr>
+
+            <div class="profile-section">
+                <h2>Update password</h2>
                 <p class="profile-hint">
                     Use at least 10 characters, including a letter and a number.
                 </p>
